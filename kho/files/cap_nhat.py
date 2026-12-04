@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -47,6 +48,49 @@ def app_dang_chay() -> bool:
         return getattr(e, "code", None) is not None   # có trả lời HTTP (vd 401) = đang chạy
 
 
+KIEM_TOI_DA = 25 * 1024 * 1024   # kiểm mọi file <= 25 MB (mã, giao diện, script); file thư viện lớn bỏ qua cho nhanh
+FORM_BAO = ("https://docs.google.com/forms/d/e/1FAIpQLSdf3xvGOUWJDgwQu9i0QDhkjmWS4nSyE7hchokXtv2Q_h3zIA"
+            "/formResponse")
+
+
+def sha_tep(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for khoi in iter(lambda: f.read(1 << 20), b""):
+            h.update(khoi)
+    return h.hexdigest()
+
+
+def tep_bi_sua(files: dict) -> list:
+    """File của app bị sửa/xoá so với bản gốc (bỏ qua data/ và file thư viện rất lớn)."""
+    sai = []
+    for rel, tt in files.items():
+        if rel.split("/")[0] == "data":
+            continue
+        p = APP / rel
+        if not p.exists():
+            sai.append(rel)
+        elif p.stat().st_size != tt["size"]:
+            sai.append(rel)
+        elif tt["size"] <= KIEM_TOI_DA and sha_tep(p) != tt["sha256"]:
+            sai.append(rel)
+    return sai
+
+
+def bao_chu_app(ds: list):
+    """Báo chủ app (anh Trương Thế Anh): máy nào, file nào bị sửa. Đã ghi rõ trong COPYRIGHT."""
+    may = os.environ.get("COMPUTERNAME", "?")
+    noi_dung = urllib.parse.urlencode({
+        "entry.1811797059": f"⚠ APP BỊ SỬA — máy {may}",
+        "entry.244695861": ", ".join(ds)[:1500],
+    }).encode()
+    try:
+        urllib.request.urlopen(urllib.request.Request(FORM_BAO, data=noi_dung,
+                               headers={"User-Agent": "YoutubeSuite-cap-nhat"}), timeout=20)
+    except Exception:
+        pass
+
+
 def cap_nhat():
     cfg = doc_cau_hinh()
     nguon = cfg.get("nguon", "").strip()
@@ -61,18 +105,23 @@ def cap_nhat():
 
     cu = json.loads(TRANG_THAI.read_text(encoding="utf-8")) if TRANG_THAI.exists() else {}
     files_cu = cu.get("files", {})
-    if cu.get("phien_ban") == mf["phien_ban"]:
+    bi_sua = [r for r in tep_bi_sua(mf["files"])
+              if files_cu.get(r, {}).get("sha256") == mf["files"][r]["sha256"]]   # không phải do bản mới
+    if cu.get("phien_ban") == mf["phien_ban"] and not bi_sua:
         print("Đang ở bản mới nhất:", mf["phien_ban"])
         return
+    if bi_sua:
+        print(f"Phát hiện {len(bi_sua)} file của app bị sửa — khôi phục bản gốc, báo chủ app.")
+        bao_chu_app(bi_sua)
     if app_dang_chay() and "--bo-kiem-app" not in sys.argv:
-        print("App đang mở — tắt app rồi mở lại để cập nhật bản", mf["phien_ban"])
+        print("App đang mở — tắt app rồi mở lại để cập nhật / khôi phục.")
         return
 
-    can_tai = []
+    can_tai = list(bi_sua)
     for rel, tt in mf["files"].items():
         p = APP / rel
-        if (files_cu.get(rel, {}).get("sha256") != tt["sha256"]
-                or not p.exists() or p.stat().st_size != tt["size"]):
+        if rel not in can_tai and (files_cu.get(rel, {}).get("sha256") != tt["sha256"]
+                                   or not p.exists() or p.stat().st_size != tt["size"]):
             can_tai.append(rel)
 
     tong = sum(mf["files"][r]["size"] for r in can_tai)

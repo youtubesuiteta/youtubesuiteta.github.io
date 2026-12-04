@@ -1,7 +1,13 @@
-Youtube Suite AI
+Youtube Suite AI TA
 Copyright (c) 2026 Trương Thế Anh. All rights reserved.
 
-Phần mềm độc quyền của Trương Thế Anh. Chỉ dùng nội bộ, không phân phối lại khi chưa được phép.
+PHẦN MỀM ĐỘC QUYỀN CỦA TRƯƠNG THẾ ANH. Được dùng miễn phí.
+KHÔNG được sửa đổi, dịch ngược, tách mã, chép lại hay phát hành lại khi chưa được phép.
+Muốn sửa đổi hay làm gì thêm với app: xin cấp phép từ anh Trương Thế Anh — SĐT 0356954984.
+Chỉ khi được cấp phép và được đưa mã nguồn mới được sửa đổi.
+
+App tự kiểm tra tính toàn vẹn mỗi lần mở: file bị sửa sẽ được khôi phục về bản gốc,
+và chủ app nhận được báo cáo (tên máy + danh sách file bị sửa).
 
 Thành phần bên thứ ba đi kèm (ví dụ bin/aria2c.exe) tuân theo giấy phép riêng của chúng,
 xem bin/aria2c-docs/.
