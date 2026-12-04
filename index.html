@@ -43,6 +43,17 @@ ol{padding-left:22px;margin:0}
 ol li{margin-bottom:10px}
 code{background:var(--the);border:1px solid var(--vien);border-radius:6px;padding:1px 6px;font-size:14px}
 footer{padding:32px 0 48px;color:var(--phu);font-size:14px;text-align:center;border-top:1px solid var(--vien)}
+.hop-nen{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+.hop-nen.mo{display:flex}
+.hop{background:var(--the);border:1px solid var(--vien);border-radius:16px;padding:26px;width:100%;max-width:420px}
+.hop h3{margin:0 0 4px;font-size:20px}
+.hop p{margin:0 0 16px;color:var(--phu);font-size:14px}
+.hop label{display:block;font-size:14px;margin:12px 0 6px}
+.hop input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--vien);background:var(--nen);color:var(--chu);font-size:16px}
+.hop input:focus{outline:2px solid var(--nhan);border-color:transparent}
+.hop .nut{width:100%;justify-content:center;margin-top:18px;border:0;cursor:pointer;font-family:inherit}
+.hop .huy{display:block;margin:12px auto 0;background:none;border:0;color:var(--phu);cursor:pointer;font-size:14px}
+.hop .loi{color:#ff8a8a;font-size:13px;min-height:1.2em;margin-top:8px}
 </style>
 </head>
 <body>
@@ -84,14 +95,54 @@ footer{padding:32px 0 48px;color:var(--phu);font-size:14px;text-align:center;bor
   </section>
 </main>
 
+
+<div class="hop-nen" id="hop-nen" role="dialog" aria-modal="true" aria-labelledby="hop-tieu-de">
+  <form class="hop" id="form-tai" novalidate>
+    <h3 id="hop-tieu-de">Tải Youtube Suite AI TA</h3>
+    <p>Điền thông tin để tải app miễn phí. Thông tin chỉ dùng để chủ app biết ai đang dùng và báo khi có bản mới, không chia sẻ cho bên khác.</p>
+    <label for="ho-ten">Họ và tên *</label>
+    <input id="ho-ten" name="ten" autocomplete="name" required>
+    <label for="sdt">Số điện thoại *</label>
+    <input id="sdt" name="sdt" type="tel" autocomplete="tel" inputmode="tel" required>
+    <div class="loi" id="loi" aria-live="polite"></div>
+    <button class="nut" type="submit" id="nut-gui">⬇ Tải ngay</button>
+    <button class="huy" type="button" id="nut-huy">Huỷ</button>
+  </form>
+</div>
+
 <footer>Youtube Suite AI TA © 2026 Trương Thế Anh. Phần mềm độc quyền, dùng miễn phí.</footer>
 
 <script>
-// Nút tải đi qua "cổng đếm" (Google Apps Script trong tài khoản Google của anh Thế Anh):
-// ghi 1 dòng vào Google Sheet riêng của anh rồi chuyển sang file tải. Chỉ anh xem được Sheet.
-// Chưa gắn cổng đếm thì nút tải thẳng file.
+// Trước khi tải: điền Họ tên + SĐT -> gửi về "cổng ghi danh" (Google Apps Script trong tài khoản
+// Google của anh Thế Anh, ghi vào Google Sheet riêng của anh — chỉ anh xem được) rồi mới tải file.
 const CONG_DEM = "";
-if (CONG_DEM) document.getElementById("nut-tai").href = CONG_DEM;
+const FILE_TAI = document.getElementById("nut-tai").href;
+const hop = document.getElementById("hop-nen");
+document.getElementById("nut-tai").addEventListener("click", e => {
+  e.preventDefault(); hop.classList.add("mo"); document.getElementById("ho-ten").focus();
+});
+document.getElementById("nut-huy").onclick = () => hop.classList.remove("mo");
+hop.addEventListener("click", e => { if (e.target === hop) hop.classList.remove("mo"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") hop.classList.remove("mo"); });
+document.getElementById("form-tai").addEventListener("submit", async e => {
+  e.preventDefault();
+  const ten = document.getElementById("ho-ten").value.trim();
+  const sdt = document.getElementById("sdt").value.replace(/[^0-9+]/g, "");
+  const loi = document.getElementById("loi");
+  if (ten.length < 2) { loi.textContent = "Vui lòng nhập họ và tên."; return; }
+  if (sdt.replace("+", "").length < 9) { loi.textContent = "Số điện thoại chưa đúng."; return; }
+  loi.textContent = "";
+  const nut = document.getElementById("nut-gui"); nut.disabled = true; nut.textContent = "Đang chuẩn bị…";
+  if (CONG_DEM) {
+    try {
+      await fetch(CONG_DEM, { method: "POST", mode: "no-cors",
+        body: new URLSearchParams({ ten, sdt, trang: location.href }) });
+    } catch (_) {}
+  }
+  window.location.href = FILE_TAI;
+  nut.textContent = "Đang tải… kiểm tra thư mục Tải xuống"; 
+  setTimeout(() => { hop.classList.remove("mo"); nut.disabled = false; nut.textContent = "⬇ Tải ngay"; }, 4000);
+});
 fetch("https://api.github.com/repos/youtubesuiteta/youtubesuiteta.github.io/releases/latest")
   .then(r => r.ok ? r.json() : null)
   .then(b => { if (b && b.tag_name) document.getElementById("phien-ban").textContent =
