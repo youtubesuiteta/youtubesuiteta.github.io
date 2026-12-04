@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -30,6 +31,8 @@ def doc_cau_hinh():
 def lay(nguon: str, rel: str) -> bytes:
     if nguon.startswith(("http://", "https://")):
         url = nguon.rstrip("/") + "/" + urllib.request.quote(rel) if rel else nguon
+        if "github.io" in url:   # bỏ qua bản lưu tạm (cache) của GitHub Pages
+            url += ("&" if "?" in url else "?") + "t=" + str(int(time.time()))
         req = urllib.request.Request(url, headers={"User-Agent": "YoutubeSuite-cap-nhat"})
         with urllib.request.urlopen(req, timeout=300) as r:
             return r.read()
