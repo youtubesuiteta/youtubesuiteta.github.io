@@ -205,9 +205,7 @@ function docCSV(s) {
     if (q) { if (c === '"') { if (s[i + 1] === '"') { o += '"'; i++; } else q = false; } else o += c; }
     else if (c === '"') q = true;
     else if (c === ",") { h.push(o); o = ""; }
-    else if (c === "
-" || c === "") { if (c === "" && s[i + 1] === "
-") i++; h.push(o); hang.push(h); h = []; o = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && s[i + 1] === "\n") i++; h.push(o); hang.push(h); h = []; o = ""; }
     else o += c;
   }
   if (o || h.length) { h.push(o); hang.push(h); }
