@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatGPT tự động</title>
+<style>
+:root { --bg1:#10162e; --bg2:#1a1736; --card:#161b33; --line:#2a3154; --text:#e6e9f5; --muted:#9aa3c2;
+  --ok:#4ade80; --warn:#fbbf24; --bad:#fb7185; --info:#7dd3fc; --busy:#c4b5fd; }
+* { box-sizing:border-box; }
+body { margin:0; padding:16px; font:14px/1.5 "Segoe UI", system-ui, sans-serif; color:var(--text);
+  background:linear-gradient(135deg, var(--bg1), var(--bg2)) fixed; }
+h2 { margin:0 0 10px; font-size:16px; }
+.luoi { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
+@media (max-width:900px) { .luoi { grid-template-columns:1fr; } }
+.the { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; min-width:0; }
+textarea, input[type=text] { width:100%; background:#0e1228; color:var(--text); border:1px solid var(--line);
+  border-radius:8px; padding:9px; font:inherit; }
+textarea { min-height:190px; resize:vertical; }
+label { display:block; margin:10px 0 4px; color:var(--muted); font-size:13px; }
+.hang { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+.chon { display:flex; gap:6px; align-items:center; color:var(--text); margin:6px 0; font-size:14px; }
+button { background:#232a4d; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 14px;
+  font:inherit; cursor:pointer; }
+button:hover { border-color:var(--info); }
+button.chinh { background:#2563eb; border-color:#2563eb; font-weight:600; }
+button.dung { background:#7f1d1d; border-color:#b91c1c; }
+button:disabled { opacity:.5; cursor:default; }
+.nhan { display:inline-block; padding:2px 9px; border-radius:99px; font-size:12px; border:1px solid var(--line); }
+.xong { color:var(--ok); } .loi { color:var(--bad); } .chay { color:var(--busy); } .cho { color:var(--muted); }
+table { width:100%; border-collapse:collapse; table-layout:fixed; }
+th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
+th { color:var(--muted); font-weight:500; font-size:12px; }
+pre { margin:0; max-height:220px; overflow:auto; white-space:pre-wrap; font:12px/1.5 Consolas, monospace; color:var(--muted); }
+.mo { color:var(--muted); font-size:13px; }
+.bao { margin-top:10px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="the" style="margin-bottom:16px">
+  <h2>Trang của anh <span class="nhan cho" id="nChrome2">Chrome riêng: …</span></h2>
+  <div class="mo">Anh tự thêm trang / ứng dụng web nào cũng được. "Mở để đăng nhập" hiện cửa sổ Chrome riêng; "Mở ngầm" mở trang mà không hiện cửa sổ. Đăng nhập một lần là giữ.</div>
+  <table style="margin-top:8px">
+    <thead><tr><th style="width:24%">Tên</th><th>Địa chỉ</th><th style="width:90px">Đang mở</th><th style="width:330px"></th></tr></thead>
+    <tbody id="bangTrang"></tbody>
+  </table>
+  <div class="hang">
+    <input type="text" id="oTen" placeholder="Tên (vd: AI84)" style="width:200px">
+    <input type="text" id="oUrl" placeholder="Địa chỉ trang (vd: https://ai84.pro)" style="flex:1;min-width:220px">
+    <button class="chinh" id="bThem">+ Thêm trang</button>
+    <button id="bHienTat">Hiện Chrome</button>
+    <button id="bAnTat">Ẩn Chrome (chạy ngầm)</button>
+  </div>
+  <div class="bao" id="baoTrang"></div>
+</div>
+
+<div class="luoi">
+  <div class="the">
+    <h2>ChatGPT tự động <span class="nhan cho" id="nChrome">Chrome: …</span></h2>
+    <div class="mo">Mỗi prompt cách nhau bằng MỘT DÒNG TRỐNG (một prompt được phép nhiều dòng). Chrome riêng chạy ngầm; lần đầu bấm "Hiện Chrome" để anh tự đăng nhập ChatGPT.</div>
+    <label for="oPrompt">Prompt</label>
+    <textarea id="oPrompt" placeholder="Prompt 1…&#10;&#10;Prompt 2…"></textarea>
+
+    <label>Kết quả cần lấy</label>
+    <div class="chon"><input type="radio" name="cheDo" id="cdChu" value="chu" checked><label for="cdChu" style="margin:0;color:inherit">Chữ (viết, dịch, tiêu đề, prompt…)</label></div>
+    <div class="chon"><input type="radio" name="cheDo" id="cdAnh" value="anh"><label for="cdAnh" style="margin:0;color:inherit">Ảnh (chờ ChatGPT vẽ xong rồi tải về)</label></div>
+
+    <label for="oTep">Tệp đính kèm cho mọi prompt (đường dẫn trên máy, mỗi dòng 1 tệp — để trống nếu không cần)</label>
+    <textarea id="oTep" style="min-height:52px" placeholder="D:\anh\goc.jpg"></textarea>
+
+    <label for="oThuMuc">Thư mục lưu</label>
+    <input type="text" id="oThuMuc">
+
+    <div class="chon"><input type="checkbox" id="cChatMoi" checked><label for="cChatMoi" style="margin:0;color:inherit">Mỗi prompt một cuộc trò chuyện mới</label></div>
+    <div class="chon"><input type="checkbox" id="cMuse"><label for="cMuse" style="margin:0;color:inherit">Đẩy câu trả lời (mỗi dòng 1 prompt) vào hàng chờ Meta Muse của Youtube Suite</label></div>
+    <div class="chon" style="margin-left:22px"><input type="checkbox" id="cChayMuse"><label for="cChayMuse" style="margin:0;color:inherit">…và cho Muse chạy tạo video luôn</label></div>
+
+    <div class="hang">
+      <button class="chinh" id="bChay">▶ Chạy ngầm</button>
+      <button class="dung" id="bDung">■ Dừng</button>
+      <button id="bHien">Hiện Chrome</button>
+      <button id="bAn">Ẩn Chrome</button>
+      <button id="bMo">Mở thư mục kết quả</button>
+    </div>
+    <div class="bao" id="bao"></div>
+  </div>
+
+  <div class="the">
+    <h2>Tiến độ <span class="nhan cho" id="nMay">nghỉ</span></h2>
+    <table>
+      <thead><tr><th style="width:36px">#</th><th>Prompt</th><th style="width:78px">Trạng thái</th><th>Kết quả</th></tr></thead>
+      <tbody id="bang"><tr><td colspan="4" class="mo">Chưa có việc nào.</td></tr></tbody>
+    </table>
+    <label>Nhật ký</label>
+    <pre id="log"></pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+async function goi(duong, than) {
+  const r = await fetch(duong, than === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(than) });
+  return r.json();
+}
+function bao(chu, loi) { $("bao").textContent = chu; $("bao").className = "bao " + (loi ? "loi" : "xong"); }
+const LOP = { "xong":"xong", "lỗi":"loi", "đang chạy":"chay", "chờ":"cho", "dừng":"loi" };
+
+let daDatThuMuc = false;
+async function capNhat() {
+  let d;
+  try { d = await goi("/trang-thai"); } catch { $("nMay").textContent = "mất kết nối"; return; }
+  $("nChrome").textContent = "Chrome: " + (d.chrome ? "đang mở" : "chưa mở");
+  $("nChrome").className = "nhan " + (d.chrome ? "xong" : "cho");
+  $("nMay").textContent = d.dang_chay ? "đang chạy" : "nghỉ";
+  $("nMay").className = "nhan " + (d.dang_chay ? "chay" : "cho");
+  $("bChay").disabled = d.dang_chay;
+  $("nChrome2").textContent = "Chrome riêng: " + (d.chrome ? "đang chạy" : "chưa mở");
+  $("nChrome2").className = "nhan " + (d.chrome ? "xong" : "cho");
+  const may = u => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
+  const dangMo = new Set((d.the_dang_mo || []).map(t => may(t.url)));
+  const khoa = JSON.stringify([d.trang, [...dangMo]]);
+  if (khoa !== capNhat.khoa) {
+    capNhat.khoa = khoa;
+    $("bangTrang").innerHTML = (d.trang || []).map((t, i) => `<tr><td>${esc(t.ten)}</td><td>${esc(t.url)}</td>
+      <td class="${dangMo.has(may(t.url)) ? "xong" : "cho"}">${dangMo.has(may(t.url)) ? "có" : "chưa"}</td>
+      <td><button data-mo="${i}" data-hien="1">Mở để đăng nhập</button> <button data-mo="${i}">Mở ngầm</button> <button data-xoa="${i}">Xoá</button></td></tr>`).join("")
+      || `<tr><td colspan="4" class="mo">Chưa có trang nào.</td></tr>`;
+    $("bangTrang").querySelectorAll("button").forEach(b => b.onclick = async () => {
+      const t = d.trang[b.dataset.mo ?? b.dataset.xoa];
+      const k = b.dataset.xoa !== undefined ? await goi("/trang/xoa", { url: t.url })
+        : await goi("/trang/mo", { url: t.url, hien: !!b.dataset.hien });
+      baoTrang(k.ok ? (b.dataset.xoa !== undefined ? "Đã xoá khỏi danh sách." : b.dataset.hien ? "Đã hiện Chrome riêng ở trang " + t.ten + "." : "Đã mở ngầm " + t.ten + ".") : k.loi, !k.ok);
+      capNhat();
+    });
+  }
+  if (!daDatThuMuc) { $("oThuMuc").value = d.thu_muc_mac_dinh; daDatThuMuc = true; }
+  if (d.viec.length) {
+    $("bang").innerHTML = d.viec.map(v => `<tr><td>${v.so}</td><td>${esc(v.prompt.slice(0, 140))}</td>
+      <td class="${LOP[v.trang_thai] || "cho"}">${esc(v.trang_thai)}</td>
+      <td>${v.anh.length ? v.anh.length + " ảnh. " : ""}${esc((v.chu || "").slice(0, 220))}${v.loi ? `<div class="loi">${esc(v.loi)}</div>` : ""}</td></tr>`).join("");
+  }
+  const l = $("log"), cuoi = l.scrollTop + l.clientHeight >= l.scrollHeight - 8;
+  l.textContent = d.log.join("\n");
+  if (cuoi) l.scrollTop = l.scrollHeight;
+}
+
+$("bChay").onclick = async () => {
+  const prompts = $("oPrompt").value.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+  if (!prompts.length) return bao("Chưa có prompt nào.", true);
+  const k = await goi("/chay", {
+    prompts,
+    che_do: document.querySelector("input[name=cheDo]:checked").value,
+    tep: $("oTep").value.split("\n").map(s => s.trim().replace(/^"|"$/g, "")).filter(Boolean),
+    thu_muc: $("oThuMuc").value.trim(),
+    chat_moi: $("cChatMoi").checked,
+    day_muse: $("cMuse").checked,
+    chay_muse: $("cChayMuse").checked,
+    hien: false,
+  });
+  bao(k.ok ? `Đã nhận ${k.so_viec} prompt, đang chạy ngầm.` : k.loi, !k.ok);
+  capNhat();
+};
+$("bDung").onclick = async () => { await goi("/dung", {}); bao("Đã gửi lệnh dừng."); };
+$("bHien").onclick = async () => { const k = await goi("/cua-so", { hien: true }); bao(k.ok ? "Đã hiện Chrome riêng: anh đăng nhập ChatGPT ở đó." : k.loi, !k.ok); };
+$("bAn").onclick = async () => { const k = await goi("/cua-so", { hien: false }); bao(k.ok ? "Chrome riêng đã ẩn, vẫn chạy ngầm." : k.loi, !k.ok); };
+$("bMo").onclick = async () => { const k = await goi("/mo-thu-muc", {}); if (!k.ok) bao(k.loi, true); };
+function baoTrang(chu, loi) { $("baoTrang").textContent = chu; $("baoTrang").className = "bao " + (loi ? "loi" : "xong"); }
+$("bThem").onclick = async () => {
+  const k = await goi("/trang/them", { ten: $("oTen").value, url: $("oUrl").value });
+  baoTrang(k.ok ? "Đã thêm trang." : k.loi, !k.ok);
+  if (k.ok) { $("oTen").value = ""; $("oUrl").value = ""; }
+  capNhat();
+};
+$("bHienTat").onclick = async () => { const k = await goi("/cua-so", { hien: true }); baoTrang(k.ok ? "Đã hiện Chrome riêng." : k.loi, !k.ok); };
+$("bAnTat").onclick = async () => { const k = await goi("/cua-so", { hien: false }); baoTrang(k.ok ? "Chrome riêng đã ẩn, vẫn chạy ngầm." : k.loi, !k.ok); };
+$("cMuse").onchange =() => { if (!$("cMuse").checked) $("cChayMuse").checked = false; };
+$("cChayMuse").onchange = () => { if ($("cChayMuse").checked) $("cMuse").checked = true; };
+
+capNhat(); setInterval(capNhat, 2000);
+</script>
+</body>
+</html>

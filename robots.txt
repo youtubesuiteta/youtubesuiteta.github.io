@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /kho/
+Sitemap: https://youtubesuiteta.github.io/sitemap.xml

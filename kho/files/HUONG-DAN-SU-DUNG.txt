@@ -1,0 +1,54 @@
+YOUTUBE SUITE AI - HUONG DAN SU DUNG
+=====================================
+
+Yeu cau may: Windows 10 tro len (64-bit), RAM tu 4 GB, co mang.
+Khong can cai Python hay phan mem nao khac.
+
+1. CAI DAT
+----------
+- Giai nen ca thu muc "YoutubeSuite" vao mot cho co dinh, vi du D:\YoutubeSuite
+  (khong de trong thu muc co duong dan qua dai, khong chay thang tu trong tep zip).
+- Bam dup "Tao-bieu-tuong-Desktop.bat" de co 2 bieu tuong ngoai Desktop:
+    + Youtube Suite      : mo ung dung co cua so.
+    + Youtube Suite Web  : mo ban dieu khien tren trinh duyet (ung dung chay ngam).
+- Hoac bam dup thang "YoutubeSuiteAI.exe".
+- Lan dau Windows co the hoi "Windows protected your PC": bam "More info" > "Run anyway".
+
+2. DANG NHAP TAI KHOAN (lam 1 lan)
+----------------------------------
+- Vao muc "Tai Khoan" o thanh ben.
+- Tai khoan Muse: bam "+ Them tai khoan", dat ten, roi dang nhap trong trang vua mo.
+  Dang nhap xong ung dung tu cap nhat va tu quay ve trang Tai Khoan.
+  Them nhieu tai khoan thi ung dung tu chuyen khi mot tai khoan het han muc.
+- Tai khoan Envato (neu can tim/tai footage): bam "Mo trang dang nhap" roi dang nhap.
+- Moi nguoi dung tai khoan cua rieng minh. Du lieu dang nhap chi nam trong thu muc "data"
+  canh tep exe tren may nay. KHONG gui thu muc "data" cho nguoi khac.
+
+3. TAO VIDEO AI (muc "Meta Muse")
+---------------------------------
+- Go prompt vao o ben trai, moi dong 1 prompt.
+- Bam "+ Them vao hang cho", roi bam "CHAY NGAY".
+- Moi prompt ra 1 video 10 giay, 1280x720.
+- Video luu o: Documents\Youtube Suite\output\muse\Task-<ngay-gio>\footage\
+  (doi thu muc luu trong the "Cau hinh co ban"; bam "Mo thu muc" de mo nhanh).
+
+4. TIM VA TAI FOOTAGE (muc "Tim Footage")
+-----------------------------------------
+- Can tep CSV co cac cot: asset_id,item_type,visual_query,min_media_length,max_media_length,avoid,provider,path
+  (xem mau trong thu muc "examples").
+- Chon CSV > CHAY NGAY. Ket qua tai ve nam o thu muc "footage" canh tep CSV.
+
+5. CHAY NGAM, BAN WEB, API
+--------------------------
+- Bieu tuong "Youtube Suite Web": ung dung chay ngam (chi con bieu tuong o khay he thong,
+  goc phai duoi man hinh), dieu khien bang trinh duyet tai http://127.0.0.1:8772/app
+- Bam bieu tuong o khay he thong de hien / an cua so; bam phai > Thoat de tat han.
+- Muc "Webhook API" trong ung dung co dia chi API, khoa API va danh sach lenh.
+  API chi dung duoc tren chinh may nay.
+- May phai bat va ung dung phai dang chay thi moi tao video / tai footage duoc.
+
+6. LUU Y
+--------
+- Tu dong hoa cac trang Muse, Envato la trai dieu khoan cua cac dich vu do; nen dung tai khoan phu.
+- Muc Meta AI va Google Flow dang tam tat.
+- Ban quyen: xem tep COPYRIGHT.

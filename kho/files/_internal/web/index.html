@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="yts-key" content="__YTS_KEY__">
+<title>Youtube Suite Web</title>
+<style>
+:root {
+  --bg1:#10162e; --bg2:#1a1736; --bg3:#2a1630;
+  --card:rgba(16,20,44,.72); --line:rgba(124,131,255,.28); --soft:rgba(255,255,255,.06);
+  --text:#e6e9f5; --muted:#9aa3c2; --ok:#4ade80; --warn:#fbbf24; --bad:#fb7185; --info:#7dd3fc; --busy:#c4b5fd;
+}
+* { box-sizing:border-box; }
+html, body { height:100%; }
+body {
+  margin:0; color:var(--text); font:13px/1.5 "Segoe UI", Roboto, Arial, sans-serif;
+  background:linear-gradient(135deg, var(--bg1), var(--bg2) 55%, var(--bg3)) fixed;
+}
+header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 22px 6px; }
+h1 { font-size:20px; margin:0 8px 0 0; font-weight:800; color:#fff; }
+.spacer { flex:1; }
+.chip { display:inline-block; padding:2px 9px; border-radius:9px; font-size:11px; font-weight:800; border:1px solid; white-space:nowrap; }
+.chip.ok { color:var(--ok); background:#12382b; border-color:#1f6b4c; }
+.chip.warn { color:var(--warn); background:#3d2f12; border-color:#7a5a17; }
+.chip.bad { color:var(--bad); background:#3f1a22; border-color:#7f2a3a; }
+.chip.idle { color:#9aa7c7; background:#1e2740; border-color:#34406a; }
+.chip.busy { color:var(--busy); background:#2b2350; border-color:#4c3d99; }
+button {
+  font:inherit; font-weight:700; color:var(--text); cursor:pointer; padding:7px 13px; border-radius:9px;
+  background:var(--soft); border:1px solid rgba(255,255,255,.14);
+}
+button:hover:not(:disabled) { background:rgba(255,255,255,.12); }
+button:disabled { color:#6f789a; cursor:not-allowed; border-color:rgba(255,255,255,.06); }
+button.primary { border:0; color:#fff; font-weight:800; padding:8px 16px; background:linear-gradient(90deg,#ff7a45,#a855f7); }
+button.primary:hover:not(:disabled) { background:linear-gradient(90deg,#ff8d5e,#b76cf8); }
+button.primary:disabled { background:#2a2f4a; color:#6f789a; }
+button.danger { color:#fda4af; background:rgba(251,113,133,.10); border-color:rgba(251,113,133,.35); }
+nav { display:flex; gap:6px; padding:8px 22px 0; flex-wrap:wrap; }
+nav button { border-radius:10px 10px 0 0; border-bottom:0; padding:9px 16px; }
+nav button.on { background:rgba(124,131,255,.18); border-color:rgba(124,131,255,.55); color:#fff; }
+main { padding:0 22px 22px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin-top:12px; }
+.card h2 { font-size:15px; margin:0 0 8px; color:#fff; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.row + .row { margin-top:8px; }
+input[type=text], select {
+  font:inherit; color:var(--text); background:rgba(8,11,28,.7); border:1px solid rgba(255,255,255,.16);
+  border-radius:9px; padding:7px 10px; min-width:0;
+}
+input[type=text] { flex:1 1 320px; }
+.muted { color:var(--muted); font-size:12px; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:12px; }
+.tile { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09); border-radius:12px; padding:10px 16px; }
+.tile b { display:block; font-size:22px; font-weight:800; }
+.tile span { color:var(--muted); font-size:11px; font-weight:600; }
+.bar { height:8px; background:rgba(255,255,255,.08); border-radius:5px; overflow:hidden; margin-top:10px; }
+.bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#ff7a45,#a855f7); transition:width .3s; }
+.tablewrap { overflow-x:auto; margin-top:10px; }
+table { border-collapse:collapse; width:100%; }
+th, td { text-align:left; padding:7px 10px; border-bottom:1px solid rgba(255,255,255,.07); vertical-align:top; }
+th { color:var(--muted); font-size:11px; font-weight:700; white-space:nowrap; }
+td.path { word-break:break-all; font-size:12px; color:var(--muted); }
+td a { color:var(--info); text-decoration:none; }
+td a:hover { text-decoration:underline; }
+.acc { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:9px 12px; margin-top:6px;
+  background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07); border-radius:10px; }
+.acc.cur { background:rgba(124,131,255,.13); border-color:rgba(124,131,255,.55); }
+.acc .name { font-weight:700; color:#fff; }
+.acc .grow { flex:1 1 200px; }
+pre#log { margin:10px 0 0; max-height:60vh; overflow:auto; white-space:pre-wrap; word-break:break-word;
+  font:12px/1.5 Consolas, monospace; color:#cbd5f5; }
+#toast { position:fixed; right:18px; bottom:18px; max-width:min(520px,calc(100vw - 36px)); padding:10px 14px; border-radius:10px;
+  background:#1e2740; border:1px solid #34406a; display:none; z-index:9; }
+#toast.err { background:#3f1a22; border-color:#7f2a3a; color:#fecdd3; }
+#gate { max-width:560px; margin:10vh auto 0; }
+.hide { display:none !important; }
+</style>
+</head>
+<body>
+
+<div id="gate" class="card hide">
+  <h2>Nhập khoá API</h2>
+  <p class="muted">Bình thường trang tự có khoá. Nếu thấy ô này: mở app → mục <b>API</b> → <b>Chép khoá</b>, rồi dán vào đây.</p>
+  <div class="row">
+    <input type="text" id="gateKey" placeholder="yts_..." autocomplete="off" spellcheck="false">
+    <button class="primary" id="gateSave">Lưu</button>
+  </div>
+  <p class="muted" id="gateMsg"></p>
+</div>
+
+<div id="app" class="hide">
+  <header>
+    <h1>Youtube Suite Web</h1>
+    <span class="chip idle" id="chApp">Đang nối…</span>
+    <span class="chip idle" id="chEnvato">Envato</span>
+    <span class="chip idle" id="chMuse">Muse</span>
+    <span class="spacer"></span>
+    <button id="btnShow">Hiện cửa sổ app</button>
+    <button id="btnHide">Cho chạy ngầm</button>
+  </header>
+  <nav>
+    <button data-tab="footage" class="on">Tìm footage</button>
+    <button data-tab="video">Tạo video AI</button>
+    <button data-tab="accounts">Tài khoản</button>
+    <button data-tab="chatgpt">ChatGPT</button>
+    <button data-tab="log">Log</button>
+  </nav>
+
+  <main>
+    <section id="tab-footage">
+      <div class="card">
+        <h2>CSV yêu cầu footage / ảnh</h2>
+        <div class="row">
+          <input type="text" id="fCsv" placeholder="Đường dẫn tệp CSV, ví dụ D:\du-an\canh.csv" spellcheck="false">
+          <button id="fPick">Chọn tệp…</button>
+          <button class="primary" id="fLoad">Nạp CSV</button>
+        </div>
+        <div class="row">
+          <button class="primary" id="fSearch">Tìm (chạy tiếp)</button>
+          <button id="fRestart">Tìm lại từ đầu</button>
+          <button id="fDownload">Tải kết quả đã chọn</button>
+          <button class="danger" id="fStop">Dừng</button>
+          <label class="muted"><input type="checkbox" id="fAuto"> Tự tải ngay sau khi chọn</label>
+        </div>
+        <div class="bar"><i id="fBar"></i></div>
+        <p class="muted" id="fSummary">Chưa nạp CSV.</p>
+      </div>
+      <div class="card">
+        <h2>Từng dòng</h2>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Mã</th><th>Loại</th><th>Cần tìm</th><th>Trạng thái</th><th>Kết quả đã chọn</th><th>Tệp</th></tr></thead>
+          <tbody id="fRows"><tr><td colspan="6" class="muted">Chưa có dòng nào.</td></tr></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section id="tab-video" class="hide">
+      <div class="card">
+        <h2>CSV tạo video AI <span class="muted">(các dòng item_type=veo3, cột visual_query là prompt)</span></h2>
+        <div class="row">
+          <input type="text" id="vCsv" placeholder="Đường dẫn tệp CSV" spellcheck="false">
+          <button id="vPick">Chọn tệp…</button>
+          <button class="primary" id="vLoad">Nạp CSV</button>
+        </div>
+        <div class="row">
+          <label class="muted">Dịch vụ
+            <select id="vService"><option value="muse">Chỉ Muse</option><option value="ca-hai">Muse + Meta AI</option><option value="meta">Chỉ Meta AI</option></select>
+          </label>
+          <button class="primary" id="vStart">Tạo video</button>
+          <button class="danger" id="vStop">Dừng</button>
+        </div>
+        <p class="muted" id="vSummary">Chưa nạp CSV.</p>
+      </div>
+      <div class="card">
+        <h2>Từng việc</h2>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Mã</th><th>Prompt</th><th>Trạng thái</th><th>Bên tạo</th><th>Tệp</th></tr></thead>
+          <tbody id="vRows"><tr><td colspan="5" class="muted">Chưa có việc nào.</td></tr></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section id="tab-accounts" class="hide">
+      <div class="tiles">
+        <div class="tile"><b id="tTotal" style="color:var(--info)">0</b><span>Tài khoản</span></div>
+        <div class="tile"><b id="tReady" style="color:var(--ok)">0</b><span>Sẵn sàng</span></div>
+        <div class="tile"><b id="tLimit" style="color:var(--warn)">0</b><span>Hết hạn mức</span></div>
+        <div class="tile"><b id="tBad" style="color:var(--bad)">0</b><span>Cần đăng nhập lại</span></div>
+      </div>
+      <div class="card">
+        <h2>Envato <span class="chip idle" id="aEnvatoChip">…</span></h2>
+        <p class="muted" id="aEnvatoNote"></p>
+        <div class="row">
+          <button class="primary" id="aEnvatoLogin">Đăng nhập trong app</button>
+          <button id="aEnvatoCookie">Nạp tệp cookie…</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Muse <span class="chip idle" id="aMuseChip">…</span></h2>
+        <div class="row">
+          <button class="primary" id="aMuseAdd">＋ Thêm tài khoản</button>
+          <button id="aMuseCookie">Thêm bằng tệp cookie…</button>
+          <button id="aMuseCheck">Đọc hạn mức</button>
+        </div>
+        <div id="aMuseList"></div>
+      </div>
+      <div class="card">
+        <h2>Meta AI <span class="chip idle" id="aMetaChip">…</span></h2>
+        <p class="muted">Bản gốc đang tắt trang đăng nhập Meta AI trong app; danh sách dưới đây chỉ để xem.</p>
+        <div id="aMetaList"></div>
+      </div>
+      <p class="muted">Bấm "＋ Thêm tài khoản" hoặc "Đăng nhập trong app" thì cửa sổ app hiện lên ở trang đăng nhập; anh tự gõ tài khoản và mật khẩu ở đó.</p>
+    </section>
+
+    <section id="tab-chatgpt" class="hide">
+      <!-- Thêm 01/12/2026: công cụ ChatGPT tự động (chatgpt-tu-dong/, cổng 8773) nhúng vào đây. -->
+      <div class="card">
+        <h2>ChatGPT tự động</h2>
+        <p class="muted">Chrome riêng chạy ngầm: gõ prompt hàng loạt, lấy chữ / ảnh về máy, đẩy prompt sang hàng chờ Meta Muse. Bảng điều khiển mở ở một thẻ riêng của trình duyệt.</p>
+        <div class="row"><a id="gptLink" href="http://127.0.0.1:8773/" target="chatgpt-tu-dong" style="color:var(--info)">Mở bảng ChatGPT tự động →</a></div>
+        <p class="muted">Nếu trang không mở được: bấm đúp "Mo-ChatGPT-tu-dong.bat" trong thư mục YoutubeSuite để bật công cụ rồi bấm lại.</p>
+      </div>
+    </section>
+
+    <section id="tab-log" class="hide">
+      <div class="card">
+        <h2>Log của app <button id="lRefresh">Tải lại</button></h2>
+        <pre id="log"></pre>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const store = {
+    get() { try { return localStorage.getItem("yts_key") || ""; } catch { return ""; } },
+    set(v) { try { localStorage.setItem("yts_key", v); } catch {} },
+    clear() { try { localStorage.removeItem("yts_key"); } catch {} },
+  };
+
+  // Khoá đi kèm sau dấu # khi mở bằng biểu tượng Desktop: lấy rồi xoá khỏi thanh địa chỉ.
+  // App gắn sẵn khoá vào trang khi phục vụ; khoá sau dấu # và khoá đã lưu chỉ là đường dự phòng.
+  const served = document.querySelector('meta[name="yts-key"]').content;
+  let key = served.startsWith("yts_") ? served : store.get();
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get("k");
+  if (location.hash) history.replaceState(null, "", location.pathname);
+  if (!served.startsWith("yts_") && fromHash) key = fromHash;
+  if (key) store.set(key);
+
+  const ROW = { pending:["Chờ","idle"], searching:["Đang tìm","busy"], scoring:["Đang chấm","busy"], found:["Đã chọn","ok"],
+    no_result:["Không có kết quả","warn"], error:["Lỗi","bad"], ai_error:["Lỗi AI","bad"], skipped:["Bỏ qua","idle"],
+    asset_prefilled:["Có sẵn","ok"], asset_downloaded:["Đã tải","ok"], asset_reused:["Dùng lại","ok"] };
+  const DL = { download_pending:["Chờ tải","idle"], downloading:["Đang tải","busy"], downloaded:["Đã tải","ok"],
+    download_error:["Lỗi tải","bad"], download_stopped:["Đã dừng","warn"], reused:["Dùng lại","ok"] };
+  const JOB = { pending:["Chờ","idle"], generating:["Đang tạo","busy"], downloading:["Đang tải","busy"], done:["Xong","ok"], error:["Lỗi","bad"] };
+  const LOGIN = { logged_in:["đã đăng nhập","ok"], not_logged_in:["chưa đăng nhập","bad"], checking:["đang kiểm tra","busy"], not_checked:["chưa kiểm tra","idle"] };
+  const ACC = { ready:["Sẵn sàng","ok"], weekly_out:["Hết hạn mức tuần","warn"], all_out:["Hết hạn mức","warn"], quota:["Hết quota","warn"],
+    daily_cap:["Đủ video hôm nay","warn"], invalid:["Cần đăng nhập lại","bad"] };
+  const chip = (pair, fallback) => { const [t, c] = pair || [fallback, "idle"]; return `<span class="chip ${c}">${esc(t)}</span>`; };
+  const setChip = (el, text, cls) => { el.textContent = text; el.className = "chip " + cls; };
+
+  let toastTimer;
+  function toast(text, isError) {
+    const t = $("toast"); t.textContent = text; t.className = isError ? "err" : ""; t.style.display = "block";
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", isError ? 7000 : 3500);
+  }
+
+  async function api(path, body) {
+    const init = { headers: { "X-API-Key": key } };
+    if (body !== undefined) { init.method = "POST"; init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
+    let response;
+    try { response = await fetch(path, init); }
+    catch { throw new Error("Không nối được với app. App có đang chạy không?"); }
+    const data = await response.json().catch(() => ({ ok:false, loi:"Trả lời không phải JSON" }));
+    if (response.status === 401) {
+      // Khoá vừa bị đổi trong app: tải lại trang một lần để nhận khoá mới; vẫn sai mới hỏi.
+      store.clear();
+      let retried = false;
+      try { retried = sessionStorage.getItem("yts_reload") === "1"; sessionStorage.setItem("yts_reload", "1"); } catch {}
+      if (!retried) { location.reload(); throw new Error("Đang tải lại trang để lấy khoá mới…"); }
+      showGate("Khoá API sai hoặc đã đổi. Dán khoá mới."); throw new Error(data.loi);
+    }
+    try { sessionStorage.removeItem("yts_reload"); } catch {}
+    if (!data.ok) throw new Error(data.loi || "Lỗi không rõ");
+    return data;
+  }
+  // Chạy một lệnh do người dùng bấm: khoá nút khi đang chạy, báo lỗi ra góc màn hình.
+  async function act(button, fn, done) {
+    if (button) button.disabled = true;
+    try { const r = await fn(); if (done) toast(typeof done === "function" ? done(r) : done); await refresh(true); return r; }
+    catch (e) { toast(e.message, true); }
+    finally { if (button) button.disabled = false; }
+  }
+
+  function showGate(message) {
+    $("app").classList.add("hide"); $("gate").classList.remove("hide"); $("gateMsg").textContent = message || "";
+  }
+  $("gateSave").onclick = () => { const v = $("gateKey").value.trim(); if (!v) return; key = v; store.set(v); start(); };
+
+  // ---- tab ----
+  let tab = "footage";
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+    ["footage","video","accounts","chatgpt","log"].forEach(t => $("tab-" + t).classList.toggle("hide", t !== tab));
+    if (tab === "chatgpt") window.open("http://127.0.0.1:8773/", "chatgpt-tu-dong");
+    refresh(true);
+  });
+
+  // ---- vẽ ----
+  let status = null;
+  function drawStatus(s) {
+    status = s;
+    setChip($("chApp"), s.ban || s.video.dang_chay ? "App đang chạy việc" : (s.chay_ngam ? "App rảnh · chạy ngầm" : "App rảnh"), s.ban || s.video.dang_chay ? "busy" : "ok");
+    const e = LOGIN[s.dang_nhap.envato] || LOGIN.not_checked, m = LOGIN[s.dang_nhap.muse] || LOGIN.not_checked;
+    setChip($("chEnvato"), "Envato: " + e[0], e[1]); setChip($("chMuse"), "Muse: " + m[0], m[1]);
+    const p = s.tien_do, busy = s.ban;
+    $("fBar").style.width = p.tong ? Math.round(100 * p.da_xu_ly / p.tong) + "%" : "0";
+    $("fSummary").textContent = s.csv
+      ? `${s.csv} — ${p.da_xu_ly}/${p.tong} dòng đã xử lý, ${p.da_chon} kết quả đã chọn${s.dang_tim ? " · đang tìm" : ""}${s.dang_tai ? " · đang tải" : ""}`
+      : "Chưa nạp CSV.";
+    if (s.csv && !$("fCsv").value) $("fCsv").value = s.csv;
+    $("fLoad").disabled = busy; $("fSearch").disabled = busy || !p.tong; $("fRestart").disabled = busy || !p.tong;
+    $("fDownload").disabled = busy || !p.da_chon; $("fStop").disabled = !busy;
+    $("fAuto").checked = !!s.cai_dat.auto_download_results; $("fAuto").disabled = busy;
+    const v = s.video, c = v.theo_trang_thai || {};
+    $("vSummary").textContent = v.csv
+      ? `${v.csv} — ${v.tong} việc: ${c.done || 0} xong, ${c.pending || 0} chờ, ${c.error || 0} lỗi${v.dang_chay ? " · đang tạo" : ""}. Video lưu ở ${v.thu_muc}`
+      : "Chưa nạp CSV.";
+    if (v.csv && !$("vCsv").value) $("vCsv").value = v.csv;
+    if (document.activeElement !== $("vService")) $("vService").value = v.dich_vu;
+    $("vLoad").disabled = v.dang_chay; $("vStart").disabled = v.dang_chay || !(c.pending > 0); $("vStop").disabled = !v.dang_chay;
+    $("vService").disabled = v.dang_chay;
+    $("btnShow").disabled = !s.chay_ngam; $("btnHide").disabled = s.chay_ngam;
+  }
+  function drawRows(d) {
+    $("fRows").innerHTML = d.hang.length ? d.hang.map(r => {
+      const k = r.ket_qua;
+      const result = k ? `<a href="${esc(k.link)}" target="_blank" rel="noopener noreferrer">${esc(k.tieu_de || "(không tên)")}</a> ${chip(DL[k.trang_thai_tai], k.trang_thai_tai)}${k.loi_tai ? `<div class="muted">${esc(k.loi_tai)}</div>` : ""}` : "";
+      return `<tr><td>${esc(r.asset_id)}</td><td>${esc(r.item_type)}</td><td>${esc(r.visual_query)}</td>
+        <td>${chip(ROW[r.trang_thai], r.trang_thai)}${r.loi ? `<div class="muted">${esc(r.loi)}</div>` : ""}</td>
+        <td>${result}</td><td class="path">${esc(r.path || (k && k.path) || "")}</td></tr>`;
+    }).join("") : `<tr><td colspan="6" class="muted">Chưa có dòng nào.</td></tr>`;
+  }
+  function drawJobs(d) {
+    $("vRows").innerHTML = d.viec.length ? d.viec.map(j =>
+      `<tr><td>${esc(j.asset_id)}</td><td>${esc(j.prompt)}</td>
+        <td>${chip(JOB[j.trang_thai], j.trang_thai)}${j.trong_hang_cho ? ' <span class="chip idle">trong hàng chờ</span>' : ""}${j.loi ? `<div class="muted">${esc(j.loi)}</div>` : ""}</td>
+        <td>${esc(j.ben_tao)}</td><td class="path">${esc(j.path)}</td></tr>`
+    ).join("") : `<tr><td colspan="5" class="muted">Chưa có việc nào.</td></tr>`;
+  }
+  function accountList(service, block, actions) {
+    if (!block.ds.length) return `<p class="muted">Chưa có tài khoản nào.</p>`;
+    return block.ds.map(a => {
+      const cur = a.id === block.dang_dung;
+      const usage = service === "muse"
+        ? [a.han_muc_tuan_da_dung_pct != null ? `tuần ${a.han_muc_tuan_da_dung_pct}%` : "", a.token_da_dung_pct != null ? `tokens ${a.token_da_dung_pct}%` : ""].filter(Boolean).join(" · ") || "chưa đọc hạn mức"
+        : "";
+      const buttons = actions ? `${cur ? "" : `<button data-use="${esc(a.id)}">Dùng</button>`}<button data-login="${esc(a.id)}">Đăng nhập</button>` : "";
+      return `<div class="acc ${cur ? "cur" : ""}"><span class="name">${esc(a.ten)}</span>${chip(ACC[a.trang_thai], a.trang_thai)}${cur ? '<span class="chip busy">Đang dùng</span>' : ""}
+        <span class="muted grow">${esc([usage, a.video_hom_nay + " video hôm nay"].filter(Boolean).join(" · "))}</span>${buttons}</div>`;
+    }).join("");
+  }
+  function drawAccounts(d) {
+    const e = LOGIN[d.envato.dang_nhap] || LOGIN.not_checked, m = LOGIN[d.muse.dang_nhap] || LOGIN.not_checked, t = LOGIN[d.meta.dang_nhap] || LOGIN.not_checked;
+    setChip($("aEnvatoChip"), e[0], e[1]); setChip($("aMuseChip"), m[0], m[1]); setChip($("aMetaChip"), t[0], t[1]);
+    $("aEnvatoNote").textContent = d.envato.tep_cookie ? "Tệp cookie: " + d.envato.tep_cookie : "Chưa nạp tệp cookie. Bản gốc chỉ hỗ trợ một phiên Envato.";
+    $("aMuseList").innerHTML = accountList("muse", d.muse, true);
+    $("aMetaList").innerHTML = accountList("meta", d.meta, false);
+    const all = [...d.muse.ds, ...d.meta.ds].map(a => (ACC[a.trang_thai] || ["", "idle"])[1]);
+    $("tTotal").textContent = all.length; $("tReady").textContent = all.filter(c => c === "ok").length;
+    $("tLimit").textContent = all.filter(c => c === "warn").length; $("tBad").textContent = all.filter(c => c === "bad").length;
+  }
+
+  // ---- làm mới ----
+  let refreshing = false;
+  async function refresh(force) {
+    if (refreshing && !force) return;
+    refreshing = true;
+    try {
+      drawStatus(await api("/trang-thai"));
+      if (tab === "footage") drawRows(await api("/hang"));
+      else if (tab === "video") drawJobs(await api("/video/hang"));
+      else if (tab === "accounts") drawAccounts(await api("/tai-khoan"));
+      else if (tab === "log") { const el = $("log"); const stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+        el.textContent = (await api("/log?n=300")).log.join("\n") || "(chưa có log)"; if (stick) el.scrollTop = el.scrollHeight; }
+    } catch (e) {
+      if (!$("gate").classList.contains("hide")) return;
+      setChip($("chApp"), "Mất nối với app", "bad");
+    } finally { refreshing = false; }
+  }
+
+  // ---- nút ----
+  const pick = async (kind, input) => { const r = await api("/chon-tep", { loai: kind }); if (r.path && input) input.value = r.path; return r.path; };
+  const needPath = input => { const v = input.value.trim(); if (!v) throw new Error("Chưa có đường dẫn tệp CSV."); return v; };
+  $("fPick").onclick = e => act(e.target, () => pick("csv", $("fCsv")));
+  $("fLoad").onclick = e => act(e.target, () => api("/nap-csv", { path: needPath($("fCsv")) }), "Đã nạp CSV.");
+  $("fSearch").onclick = e => act(e.target, () => api("/tim", { che_do: "tiep" }), r => (r.canh_bao || []).join(" ") || "Đã bắt đầu tìm.");
+  $("fRestart").onclick = e => { if (confirm("Tìm lại từ đầu sẽ bỏ các kết quả đã chọn của CSV này. Tiếp tục?")) act(e.target, () => api("/tim", { che_do: "lai" }), "Đã bắt đầu tìm lại."); };
+  $("fDownload").onclick = e => act(e.target, () => api("/tai", {}), r => r.ghi_chu || `Đang tải ${r.so_can_tai} tệp.`);
+  $("fStop").onclick = e => act(e.target, () => api("/dung", {}), "Đã gửi lệnh dừng.");
+  $("fAuto").onchange = e => act(null, () => api("/cai-dat", { auto_download_results: e.target.checked }));
+  $("vPick").onclick = e => act(e.target, () => pick("csv", $("vCsv")));
+  $("vLoad").onclick = e => act(e.target, () => api("/video/nap-csv", { path: needPath($("vCsv")) }), "Đã nạp CSV.");
+  $("vStart").onclick = e => act(e.target, () => api("/video/tao", { dich_vu: $("vService").value }), r => (r.canh_bao || []).join(" ") || `Đã xếp ${r.so_viec || 0} việc.`);
+  $("vStop").onclick = e => act(e.target, () => api("/video/dung", {}), "Đã gửi lệnh dừng.");
+  $("btnShow").onclick = e => act(e.target, () => api("/cua-so", { hien: true }));
+  $("btnHide").onclick = e => act(e.target, () => api("/cua-so", { hien: false }));
+  $("lRefresh").onclick = () => refresh(true);
+  $("aEnvatoLogin").onclick = e => act(e.target, () => api("/tai-khoan/them", { dich_vu: "envato" }), "Cửa sổ app đã mở trang Envato; anh đăng nhập ở đó.");
+  $("aEnvatoCookie").onclick = e => act(e.target, async () => { const p = await pick("cookie"); if (p) await api("/tai-khoan/them", { dich_vu: "envato", tep_cookie: p }); return p; }, p => p ? "Đã nạp tệp cookie Envato." : "Chưa chọn tệp.");
+  $("aMuseAdd").onclick = e => { const ten = prompt("Tên gợi nhớ của tài khoản Muse mới:", ""); if (ten === null) return;
+    act(e.target, () => api("/tai-khoan/them", { dich_vu: "muse", ten }), "Cửa sổ app đã mở trang đăng nhập Muse; anh đăng nhập ở đó."); };
+  $("aMuseCookie").onclick = e => { const ten = prompt("Tên gợi nhớ của tài khoản Muse mới:", ""); if (ten === null) return;
+    act(e.target, async () => { const p = await pick("cookie"); if (p) await api("/tai-khoan/them", { dich_vu: "muse", ten, tep_cookie: p }); return p; }, p => p ? "Đã thêm tài khoản từ tệp cookie." : "Chưa chọn tệp."); };
+  $("aMuseCheck").onclick = e => act(e.target, () => api("/tai-khoan/kiem-tra", { dich_vu: "muse" }), r => r.ghi_chu);
+  $("aMuseList").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.use) act(b, () => api("/tai-khoan/chon", { dich_vu: "muse", id: b.dataset.use }), "Đã chuyển tài khoản.");
+    if (b.dataset.login) act(b, () => api("/tai-khoan/dang-nhap", { dich_vu: "muse", id: b.dataset.login }),
+      "Cửa sổ app đã mở trang đăng nhập của tài khoản này; đăng nhập xong app tự cập nhật.");
+  };
+
+  function start() {
+    if (!key) return showGate("");
+    $("gate").classList.add("hide"); $("app").classList.remove("hide");
+    refresh(true);
+  }
+  start();
+  setInterval(() => { if (!document.hidden && key && $("gate").classList.contains("hide")) refresh(false); }, 2000);
+})();
+</script>
+</body>
+</html>
