@@ -711,6 +711,14 @@ DICH_VU = {
     "ai84": {"ten": "AI84", "url": "https://ai84.pro/login"},
     "chatgpt": {"ten": "ChatGPT", "url": "https://chatgpt.com/"},
     "chrome": {"ten": "Chrome", "url": "https://accounts.google.com/"},
+    # Trang kho cảnh/nhạc (04/12/2026): mỗi tài khoản một Chrome riêng, tự đăng nhập; kiểm bằng trang cần đăng nhập
+    # ("kiem"): còn bị đẩy về trang đăng nhập (chữ trong "dang_nhap_chua") là chưa đăng nhập.
+    "envato": {"ten": "Envato", "url": "https://elements.envato.com/sign-in",
+               "kiem": "https://elements.envato.com/account", "dang_nhap_chua": ("sign-in", "sign_in", "login")},
+    "storyblocks": {"ten": "Storyblocks", "url": "https://www.storyblocks.com/login",
+                    "kiem": "https://www.storyblocks.com/member/profile", "dang_nhap_chua": ("login", "sign-in", "join")},
+    "epidemic": {"ten": "Epidemic Sound", "url": "https://www.epidemicsound.com/login/",
+                 "kiem": "https://www.epidemicsound.com/account/", "dang_nhap_chua": ("login", "sign-in", "signup")},
 }
 TEP_TK = APP_DIR / "data" / "chrome_tk.json"
 THU_MUC_TK = APP_DIR / "data" / "chrome_tk"
@@ -898,6 +906,25 @@ def kiem_tk(ma: str, tai_lai: bool = True, an_khi_xong: bool = False) -> dict:
                     # Không thấy thư đăng nhập lẫn số tín dụng: đây là trang công khai (trang chủ…), chưa vào tài khoản.
                     kq.pop("tai_khoan", None)
                     kq["dang_nhap"] = "CHƯA ĐĂNG NHẬP"
+        elif DICH_VU[dv].get("kiem"):
+            dv_cd = DICH_VU[dv]
+            mien = dv_cd["kiem"].split("/")[2].split(".", 1)[-1]
+            the = next((x for x in _cac_the(cong) if mien in x.get("url", "")), None)
+            if not the:
+                if dang_hien:
+                    requests.put(f"http://127.0.0.1:{cong}/json/new?{dv_cd['kiem']}", timeout=10, proxies=KHONG_PROXY)
+                else:
+                    _tao_the(cong, dv_cd["kiem"], hien=False)
+            elif tai_lai or not dang_hien:
+                _js_the(the, "location.href = %s" % json.dumps(dv_cd["kiem"]))
+            time.sleep(8)
+            the = next((x for x in _cac_the(cong) if mien in x.get("url", "")), None)
+            url_cuoi = (the or {}).get("url", "").lower()
+            if not the or any(k in url_cuoi for k in dv_cd["dang_nhap_chua"]):
+                kq["dang_nhap"] = "CHƯA ĐĂNG NHẬP"
+            else:
+                kq["dang_nhap"] = "HOẠT ĐỘNG"
+                kq["han_muc"] = dv_cd["ten"] + ": đã đăng nhập"
         elif dv == "chrome":
             td = TrinhDuyet(cong)
             try:
@@ -960,6 +987,11 @@ def ds_tk(dich_vu: str) -> list[dict]:
                         threading.Thread(target=lambda m=t["id"]: kiem_tk(m, tai_lai=False, an_khi_xong=True), daemon=True).start()
                     if not t.get("tai_khoan"):
                         dang_nhap = t.get("dang_nhap", "CHƯA KIỂM TRA")  # chưa đọc được tên: chưa chắc đã vào
+            elif (DICH_VU[dich_vu].get("kiem") and hien and t.get("dang_nhap") != "HOẠT ĐỘNG"
+                    and t["id"] not in _dang_kiem and time.time() - _tu_kiem_luc.get(t["id"], 0) > 15):
+                # cửa sổ đang hiện để đăng nhập: thỉnh thoảng dò, vào được rồi thì tự cho chạy ngầm
+                _tu_kiem_luc[t["id"]] = time.time()
+                threading.Thread(target=lambda m=t["id"]: kiem_tk(m, tai_lai=False, an_khi_xong=True), daemon=True).start()
             elif (dich_vu == "chrome" and hien and t.get("dang_nhap") != "HOẠT ĐỘNG" and t["id"] not in _dang_kiem
                     and time.time() - _tu_kiem_luc.get(t["id"], 0) > 5):
                 # cửa sổ đang hiện để đăng nhập Google: dò cookie, vào được rồi thì tự cho chạy ngầm

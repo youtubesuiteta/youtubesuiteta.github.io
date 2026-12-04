@@ -15,6 +15,9 @@ _TEN_NUT = "Tài khoản Chrome"
 _NUT_THEM = [
     (_TEN_NUT, "tk:chrome"),
     ("Tài khoản AI84", "tk:ai84"),
+    ("Tài khoản Envato", "tk:envato"),
+    ("Tài khoản Storyblocks", "tk:storyblocks"),
+    ("Tài khoản Epidemic Sound", "tk:epidemic"),
 ]
 
 
@@ -178,7 +181,8 @@ def _kiem():
             # Anh Thế Anh 02/12/2026: bỏ mục "Tài khoản Envato" khỏi danh sách (chỉ ẩn nút, không xoá dữ liệu).
             for c in cha.findChildren(QtWidgets.QAbstractButton):
                 ten_c = c.text() or ""
-                if any(k in ten_c for k in ("Envato", "Meta AI", "Google Flow")) and "khoản" in ten_c and not c.isHidden():
+                if any(k in ten_c for k in ("Envato", "Meta AI", "Google Flow")) and "khoản" in ten_c and not c.isHidden() \
+                        and not c.property("yts_chrome_rieng"):
                     c.hide()
                     _log("Da an nut '%s'." % ten_c.strip())
                     for d in cha.findChildren(QtWidgets.QAbstractButton):
@@ -217,7 +221,8 @@ def _kiem():
 
 
 # ----------------------------------------------------------------- trang nhiều tài khoản (kiểu trang Muse)
-_TEN_DV = {"ai84": "AI84", "chatgpt": "ChatGPT", "chrome": "Chrome"}
+_TEN_DV = {"ai84": "AI84", "chatgpt": "ChatGPT", "chrome": "Chrome", "envato": "Envato",
+           "storyblocks": "Storyblocks", "epidemic": "Epidemic Sound"}
 _tk_du_lieu = {}   # dich_vu -> (chuỗi json, danh sách) do luồng nền nạp
 _tk_trang = {}     # dich_vu -> widget trang
 _tk_bao = {}       # dich_vu -> câu báo mới nhất
@@ -623,6 +628,10 @@ def _cho():
 
 
 if getattr(sys, "frozen", False):
+    try:
+        import _yts_muse_proxy  # noqa: F401 — proxy riêng từng tài khoản Muse (04/12/2026)
+    except Exception as _loi:
+        _log("nap muse proxy loi: %r" % (_loi,))
     try:
         _thread.start_new_thread(_cho, ())
     except Exception:
