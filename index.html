@@ -113,9 +113,9 @@ footer{padding:32px 0 48px;color:var(--phu);font-size:14px;text-align:center;bor
 <footer>Youtube Suite AI TA © 2026 Trương Thế Anh. Phần mềm độc quyền, dùng miễn phí.</footer>
 
 <script>
-// Trước khi tải: điền Họ tên + SĐT -> gửi về "cổng ghi danh" (Google Apps Script trong tài khoản
-// Google của anh Thế Anh, ghi vào Google Sheet riêng của anh — chỉ anh xem được) rồi mới tải file.
-const CONG_DEM = "";
+// Trước khi tải: điền Họ tên + SĐT -> gửi vào Google Form "Lượt tải Youtube Suite AI TA"
+// của anh Thế Anh (mục Câu trả lời chỉ chủ form xem được) rồi mới tải file.
+const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSdf3xvGOUWJDgwQu9i0QDhkjmWS4nSyE7hchokXtv2Q_h3zIA/formResponse";
 const FILE_TAI = document.getElementById("nut-tai").href;
 const hop = document.getElementById("hop-nen");
 document.getElementById("nut-tai").addEventListener("click", e => {
@@ -133,12 +133,10 @@ document.getElementById("form-tai").addEventListener("submit", async e => {
   if (sdt.replace("+", "").length < 9) { loi.textContent = "Số điện thoại chưa đúng."; return; }
   loi.textContent = "";
   const nut = document.getElementById("nut-gui"); nut.disabled = true; nut.textContent = "Đang chuẩn bị…";
-  if (CONG_DEM) {
-    try {
-      await fetch(CONG_DEM, { method: "POST", mode: "no-cors",
-        body: new URLSearchParams({ ten, sdt, trang: location.href }) });
-    } catch (_) {}
-  }
+  try {
+    await fetch(FORM, { method: "POST", mode: "no-cors",
+      body: new URLSearchParams({ "entry.1811797059": ten, "entry.244695861": sdt }) });
+  } catch (_) {}
   window.location.href = FILE_TAI;
   nut.textContent = "Đang tải… kiểm tra thư mục Tải xuống"; 
   setTimeout(() => { hop.classList.remove("mo"); nut.disabled = false; nut.textContent = "⬇ Tải ngay"; }, 4000);
