@@ -62,6 +62,9 @@ footer{padding:32px 0 48px;color:var(--phu);font-size:14px;text-align:center;bor
 .sao-chon button{background:none;border:0;font-size:32px;line-height:1;cursor:pointer;color:#4a4f5a;padding:2px}
 .sao-chon button.bat{color:#ffc83d}
 .sao-chon button:focus-visible{outline:2px solid var(--nhan);border-radius:6px}
+.chon-tk{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.chon-tk label{display:flex;align-items:center;gap:8px;margin:0;padding:10px 12px;border:1px solid var(--vien);border-radius:10px;cursor:pointer;font-size:15px}
+.chon-tk input{width:18px;height:18px;margin:0;accent-color:var(--nhan)}
 .danh-gia-form .nut{border:0;cursor:pointer;font-family:inherit;margin-top:16px;font-size:16px;padding:12px 24px}
 .tong-sao{font-size:15px;color:var(--phu);margin:0 0 16px}
 .tong-sao b{color:var(--chu);font-size:22px}
@@ -117,6 +120,18 @@ footer{padding:32px 0 48px;color:var(--phu);font-size:14px;text-align:center;bor
       <div class="thong-bao" id="dg-tb" aria-live="polite"></div>
     </form>
     <div id="ds-binh-luan"></div>
+  </section>
+
+  <section id="de-xuat">
+    <h2>Bạn muốn app thêm tài khoản nào?</h2>
+    <p>Tích những trang bạn cần dùng ngay trong app, hoặc ghi trang khác. Bản cập nhật sau sẽ có.</p>
+    <form class="danh-gia-form" id="form-dx" novalidate>
+      <div class="chon-tk" id="chon-tk"></div>
+      <label for="dx-khac">Tài khoản / trang khác</label>
+      <input id="dx-khac" maxlength="300" placeholder="Ví dụ: Kling, Runway, Leonardo…">
+      <button class="nut" type="submit" id="dx-gui">Gửi đề xuất</button>
+      <div class="thong-bao" id="dx-tb" aria-live="polite"></div>
+    </form>
   </section>
 </main>
 
@@ -245,6 +260,35 @@ document.getElementById("form-dg").addEventListener("submit", async e => {
   nut.disabled = false;
 });
 taiDanhGia();
+
+// Đề xuất tài khoản muốn thêm vào app
+const FORM_DX = "https://docs.google.com/forms/d/e/1FAIpQLSeOA49RJ11KAf09iiN2OvBo68Ay4MkG0LzI8w_y4dMYOSarJA/formResponse";
+const TK_GOI_Y = ["YouTube Studio", "vidIQ", "TubeBuddy", "Gemini", "Canva", "CapCut",
+                  "ElevenLabs", "Pixabay", "Pexels", "Freesound"];
+const khungTK = document.getElementById("chon-tk");
+TK_GOI_Y.forEach(t => {
+  const nhan = document.createElement("label");
+  const o = document.createElement("input");
+  o.type = "checkbox"; o.value = t;
+  nhan.append(o, document.createTextNode(t));
+  khungTK.append(nhan);
+});
+document.getElementById("form-dx").addEventListener("submit", async e => {
+  e.preventDefault();
+  const tb = document.getElementById("dx-tb");
+  const chon = [...khungTK.querySelectorAll("input:checked")].map(o => o.value);
+  const khac = document.getElementById("dx-khac").value.trim();
+  if (khac) chon.push("Khác: " + khac);
+  if (!chon.length) { tb.textContent = "Bạn tích hoặc ghi ít nhất một tài khoản nhé."; return; }
+  const nut = document.getElementById("dx-gui"); nut.disabled = true; tb.textContent = "Đang gửi…";
+  try {
+    await fetch(FORM_DX, { method: "POST", mode: "no-cors",
+      body: new URLSearchParams({ "entry.1412807919": chon.join(", ") }) });
+    tb.textContent = "Cảm ơn bạn! Đề xuất đã gửi tới chủ app.";
+    e.target.reset();
+  } catch (_) { tb.textContent = "Chưa gửi được, bạn thử lại sau nhé."; }
+  nut.disabled = false;
+});
 </script>
 </body>
 </html>

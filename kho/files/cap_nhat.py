@@ -183,6 +183,7 @@ def cap_nhat():
         {"phien_ban": mf["phien_ban"] if not loi else cu.get("phien_ban", ""), "files": files_moi},
         ensure_ascii=False), encoding="utf-8")
     print("Xong." if not loi else f"Còn {len(loi)} file lỗi, lần mở sau sẽ thử lại.")
+    print("Bạn muốn app thêm tài khoản nào? Đề xuất tại https://youtubesuiteta.github.io/#de-xuat")
     if bi_sua:   # khôi phục xong rồi mới hiện cảnh báo, tắt ngang cũng không giữ được file sửa
         canh_bao_tren_may(bi_sua)
 

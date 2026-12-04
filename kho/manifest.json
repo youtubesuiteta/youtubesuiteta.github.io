@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.04.1440",
+ "phien_ban": "2026.12.04.1512",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -12680,8 +12680,8 @@
    "size": 56
   },
   "cap_nhat.py": {
-   "sha256": "c64f452b17e9431c47e7ddc6ebb2b14b53303207df4dfd79a14ca36e4c6922b1",
-   "size": 8489
+   "sha256": "ae2effafed4abeab0b3618fc40fcab58fa313b443e0cc5a7a334c94fddbe3332",
+   "size": 8606
   },
   "chatgpt-tu-dong/_yts_chrome_rieng.py": {
    "sha256": "c64b7c0fa354431011babe358ac0c3a9b6bcebd91a69c8fc96a6f136afce4e4c",
