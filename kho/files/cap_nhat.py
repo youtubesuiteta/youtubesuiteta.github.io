@@ -134,9 +134,10 @@ def cap_nhat():
     if bi_sua:
         print(f"Phát hiện {len(bi_sua)} file của app bị sửa — khôi phục bản gốc, báo chủ app.")
         bao_chu_app(bi_sua)
-        canh_bao_tren_may(bi_sua)
     if app_dang_chay() and "--bo-kiem-app" not in sys.argv:
         print("App đang mở — tắt app rồi mở lại để cập nhật / khôi phục.")
+        if bi_sua:
+            canh_bao_tren_may(bi_sua)
         return
 
     can_tai = list(bi_sua)
@@ -182,6 +183,8 @@ def cap_nhat():
         {"phien_ban": mf["phien_ban"] if not loi else cu.get("phien_ban", ""), "files": files_moi},
         ensure_ascii=False), encoding="utf-8")
     print("Xong." if not loi else f"Còn {len(loi)} file lỗi, lần mở sau sẽ thử lại.")
+    if bi_sua:   # khôi phục xong rồi mới hiện cảnh báo, tắt ngang cũng không giữ được file sửa
+        canh_bao_tren_may(bi_sua)
 
 
 def mo_app():
