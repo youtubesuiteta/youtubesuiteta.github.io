@@ -54,6 +54,24 @@ footer{padding:32px 0 48px;color:var(--phu);font-size:14px;text-align:center;bor
 .hop .nut{width:100%;justify-content:center;margin-top:18px;border:0;cursor:pointer;font-family:inherit}
 .hop .huy{display:block;margin:12px auto 0;background:none;border:0;color:var(--phu);cursor:pointer;font-size:14px}
 .hop .loi{color:#ff8a8a;font-size:13px;min-height:1.2em;margin-top:8px}
+.danh-gia-form{background:var(--the);border:1px solid var(--vien);border-radius:14px;padding:22px;margin-bottom:24px}
+.danh-gia-form label{display:block;font-size:14px;margin:12px 0 6px}
+.danh-gia-form input,.danh-gia-form textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--vien);background:var(--nen);color:var(--chu);font-size:16px;font-family:inherit}
+.danh-gia-form textarea{min-height:90px;resize:vertical}
+.sao-chon{display:flex;gap:4px;border:0;padding:0;margin:0}
+.sao-chon button{background:none;border:0;font-size:32px;line-height:1;cursor:pointer;color:#4a4f5a;padding:2px}
+.sao-chon button.bat{color:#ffc83d}
+.sao-chon button:focus-visible{outline:2px solid var(--nhan);border-radius:6px}
+.danh-gia-form .nut{border:0;cursor:pointer;font-family:inherit;margin-top:16px;font-size:16px;padding:12px 24px}
+.tong-sao{font-size:15px;color:var(--phu);margin:0 0 16px}
+.tong-sao b{color:var(--chu);font-size:22px}
+.binh-luan{border-top:1px solid var(--vien);padding:14px 0}
+.binh-luan .dau{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.binh-luan .ten{font-weight:600}
+.binh-luan .sao{color:#ffc83d;letter-spacing:1px}
+.binh-luan .ngay{color:var(--phu);font-size:13px}
+.binh-luan p{margin:6px 0 0;color:#cfd3db;white-space:pre-wrap;word-break:break-word}
+.thong-bao{font-size:14px;margin-top:10px;min-height:1.4em}
 </style>
 </head>
 <body>
@@ -92,6 +110,22 @@ footer{padding:32px 0 48px;color:var(--phu);font-size:14px;text-align:center;bor
       <li>Video tạo ra vẫn cần bạn kiểm tra bản quyền và chính sách YouTube trước khi đăng.</li>
       <li>Windows có thể hỏi “Bạn có chắc muốn chạy?” vì app chưa có chữ ký số — chọn <b>Thông tin thêm → Vẫn chạy</b>.</li>
     </ol>
+  </section>
+
+  <section id="danh-gia">
+    <h2>Đánh giá & bình luận</h2>
+    <p class="tong-sao" id="tong-sao">Chưa có đánh giá nào. Hãy là người đầu tiên!</p>
+    <form class="danh-gia-form" id="form-dg" novalidate>
+      <label id="nhan-sao">Bạn chấm mấy sao? *</label>
+      <div class="sao-chon" id="sao-chon" role="radiogroup" aria-labelledby="nhan-sao"></div>
+      <label for="dg-ten">Tên hiển thị *</label>
+      <input id="dg-ten" maxlength="60" autocomplete="name">
+      <label for="dg-bl">Bình luận</label>
+      <textarea id="dg-bl" maxlength="1000" placeholder="App dùng thế nào, cần thêm gì…"></textarea>
+      <button class="nut" type="submit" id="dg-gui">Gửi đánh giá</button>
+      <div class="thong-bao" id="dg-tb" aria-live="polite"></div>
+    </form>
+    <div id="ds-binh-luan"></div>
   </section>
 </main>
 
@@ -146,6 +180,82 @@ fetch("https://api.github.com/repos/youtubesuiteta/youtubesuiteta.github.io/rele
   .then(b => { if (b && b.tag_name) document.getElementById("phien-ban").textContent =
       "Bản " + b.tag_name + " · Windows 10/11 bản 64-bit · chưa hỗ trợ macOS"; })
   .catch(() => {});
+
+// ---- Đánh giá & bình luận: gửi vào Google Form "Đánh giá Youtube Suite AI TA", hiện từ bảng công bố (CSV)
+const FORM_DG = "https://docs.google.com/forms/d/e/1FAIpQLSdJFJL7l5kRk9OUs5EgycxLS4VwnP1PAL8wzOlBOOgymoJN2A/formResponse";
+const CSV_DG = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSC62jyDTphjFV0FWgFDTnxHKq6EN5GdCVjxSRl7Cx4TwnV6zCnxDUTy1b5cDA1rP-n15MiR5ny6VHD/pub?output=csv";   // link CSV của bảng "Đánh giá Youtube Suite AI TA" (Tệp → Chia sẻ → Xuất bản lên web)
+let soSao = 0;
+const hopSao = document.getElementById("sao-chon");
+for (let i = 1; i <= 5; i++) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = "★"; b.setAttribute("role", "radio");
+  b.setAttribute("aria-label", i + " sao"); b.setAttribute("aria-checked", "false");
+  b.onclick = () => { soSao = i; veSao(); };
+  hopSao.appendChild(b);
+}
+function veSao() {
+  [...hopSao.children].forEach((b, k) => {
+    b.classList.toggle("bat", k < soSao); b.setAttribute("aria-checked", String(k + 1 === soSao));
+  });
+}
+function docCSV(s) {
+  const hang = []; let h = [], o = "", q = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { o += '"'; i++; } else q = false; } else o += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { h.push(o); o = ""; }
+    else if (c === "
+" || c === "") { if (c === "" && s[i + 1] === "
+") i++; h.push(o); hang.push(h); h = []; o = ""; }
+    else o += c;
+  }
+  if (o || h.length) { h.push(o); hang.push(h); }
+  return hang;
+}
+function themBL(ten, sao, bl, ngay, dau) {
+  const d = document.createElement("div"); d.className = "binh-luan";
+  const dauDong = document.createElement("div"); dauDong.className = "dau";
+  const a = document.createElement("span"); a.className = "ten"; a.textContent = ten;
+  const s = document.createElement("span"); s.className = "sao"; s.textContent = "★".repeat(sao) + "☆".repeat(5 - sao);
+  s.setAttribute("aria-label", sao + " trên 5 sao");
+  const n = document.createElement("span"); n.className = "ngay"; n.textContent = ngay;
+  dauDong.append(a, s, n); d.appendChild(dauDong);
+  if (bl) { const p = document.createElement("p"); p.textContent = bl; d.appendChild(p); }
+  const ds = document.getElementById("ds-binh-luan");
+  dau ? ds.prepend(d) : ds.appendChild(d);
+}
+function taiDanhGia() {
+  if (!CSV_DG) return;
+  fetch(CSV_DG + "&t=" + Date.now()).then(r => r.text()).then(s => {
+    const hang = docCSV(s).slice(1).filter(h => h.length >= 3 && h[1] && +h[2] >= 1);
+    const ds = document.getElementById("ds-binh-luan"); ds.innerHTML = "";
+    hang.reverse().forEach(h => themBL(h[1], Math.min(5, +h[2]), h[3] || "", (h[0] || "").split(" ")[0]));
+    if (hang.length) {
+      const tb = hang.reduce((x, h) => x + Math.min(5, +h[2]), 0) / hang.length;
+      document.getElementById("tong-sao").innerHTML =
+        "<b>" + tb.toFixed(1) + "</b> / 5 ★ · " + hang.length + " đánh giá";
+    }
+  }).catch(() => {});
+}
+document.getElementById("form-dg").addEventListener("submit", async e => {
+  e.preventDefault();
+  const tb = document.getElementById("dg-tb");
+  const ten = document.getElementById("dg-ten").value.trim();
+  const bl = document.getElementById("dg-bl").value.trim();
+  if (!soSao) { tb.textContent = "Bạn chọn số sao giúp nhé."; return; }
+  if (ten.length < 2) { tb.textContent = "Bạn nhập tên hiển thị giúp nhé."; return; }
+  const nut = document.getElementById("dg-gui"); nut.disabled = true; tb.textContent = "Đang gửi…";
+  try {
+    await fetch(FORM_DG, { method: "POST", mode: "no-cors", body: new URLSearchParams({
+      "entry.1524789803": ten, "entry.1912689260": String(soSao), "entry.961448974": bl }) });
+    themBL(ten, soSao, bl, "vừa xong", true);
+    tb.textContent = "Cảm ơn bạn đã đánh giá!";
+    e.target.reset(); soSao = 0; veSao();
+  } catch (_) { tb.textContent = "Chưa gửi được, bạn thử lại sau nhé."; }
+  nut.disabled = false;
+});
+taiDanhGia();
 </script>
 </body>
 </html>

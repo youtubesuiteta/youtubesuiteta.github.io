@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.04.1359",
+ "phien_ban": "2026.12.04.1424",
  "chu": "Trương Thế Anh",
  "files": {
   "COPYRIGHT": {
@@ -12684,16 +12684,12 @@
    "size": 21248
   },
   "chatgpt-tu-dong/chatgpt_tu_dong.py": {
-   "sha256": "d2df0129057b1fa5970ae9ce6d443ac33deb80a023b9b47bb18b89857911f9cd",
-   "size": 55108
+   "sha256": "3eb6c823de4c179437d54055ae3f288c12fc93ff9bed1313d661b77276713274",
+   "size": 56603
   },
   "chatgpt-tu-dong/gan_nut_vao_app.py": {
    "sha256": "09dc43964cd098793de95addb52247ad170f2c12d7ec026ddb890be9f4e95a71",
    "size": 2443
-  },
-  "chatgpt-tu-dong/trang-cua-anh.json": {
-   "sha256": "ce7f5087f3a03b9280b31d540c65c6c1dec30d285421ebf84a083d99c23f69e4",
-   "size": 214
   },
   "chatgpt-tu-dong/trang.html": {
    "sha256": "0191f220e2c6e37abe56942af9c13afbf93b4971846723eecf02ae0a50a5d9ac",

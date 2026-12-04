@@ -636,6 +636,9 @@ TRANG_MAC_DINH = [
     {"ten": "ChatGPT", "url": "https://chatgpt.com/"},
     {"ten": "Meta AI (Muse)", "url": "https://www.meta.ai/"},
     {"ten": "AI84", "url": "https://ai84.pro/app"},
+    {"ten": "Envato", "url": "https://elements.envato.com/sign-in"},
+    {"ten": "Storyblocks", "url": "https://www.storyblocks.com/login"},
+    {"ten": "Epidemic Sound", "url": "https://www.epidemicsound.com/login/"},
 ]
 _trang_khoa = threading.Lock()
 
