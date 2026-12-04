@@ -91,6 +91,27 @@ def bao_chu_app(ds: list):
         pass
 
 
+def canh_bao_tren_may(ds: list):
+    """Hiện bảng cảnh báo ngay trên máy người dùng khi app bị sửa."""
+    if os.environ.get("YTS_KHONG_HOP"):
+        return
+    xd = chr(10)
+    loi = ("Phát hiện app Youtube Suite AI TA trên máy này đã bị sửa đổi:" + xd
+           + xd.join("  • " + r for r in ds[:10])
+           + ((xd + "  • …") if len(ds) > 10 else "")
+           + xd + xd
+           + "Đây là PHẦN MỀM ĐỘC QUYỀN CỦA TRƯƠNG THẾ ANH. Được dùng miễn phí nhưng "
+             "KHÔNG được sửa đổi, thêm bớt, dịch ngược hay phát hành lại khi chưa được phép." + xd + xd
+           + "Các file trên đã được khôi phục về bản gốc và chủ app đã nhận được báo cáo." + xd + xd
+           + "Muốn sửa đổi hay làm thêm gì với app: xin cấp phép từ anh Trương Thế Anh — SĐT 0356954984. "
+             "Chỉ khi được cấp phép và được đưa mã nguồn mới được sửa.")
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, loi, "Youtube Suite AI TA — Cảnh báo bản quyền", 0x30 | 0x40000)
+    except Exception:
+        print(loi)
+
+
 def cap_nhat():
     cfg = doc_cau_hinh()
     nguon = cfg.get("nguon", "").strip()
@@ -113,6 +134,7 @@ def cap_nhat():
     if bi_sua:
         print(f"Phát hiện {len(bi_sua)} file của app bị sửa — khôi phục bản gốc, báo chủ app.")
         bao_chu_app(bi_sua)
+        canh_bao_tren_may(bi_sua)
     if app_dang_chay() and "--bo-kiem-app" not in sys.argv:
         print("App đang mở — tắt app rồi mở lại để cập nhật / khôi phục.")
         return
