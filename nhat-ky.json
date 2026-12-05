@@ -3,7 +3,8 @@
   "ngay": "05/12/2026 — sáng",
   "moi": [
    "Mở thẳng file YoutubeSuiteAI.exe cũng tự kiểm tra và tải bản mới rồi mới mở app (trước đây chỉ biểu tượng Desktop mới tự cập nhật).",
-   "Đang mở app mà có bản mới: hiện thông báo nhắc tắt app rồi mở lại để nhận bản mới."
+   "Đang mở app mà có bản mới: hiện thông báo nhắc tắt app rồi mở lại để nhận bản mới.",
+   "App đang mở cũng tự kiểm bản mới (30 phút một lần): có bản mới thì hiện hộp báo, sau 60 giây app tự đóng, cập nhật rồi mở lại. Đang xuất video dở thì bấm Không để hoãn."
   ]
  },
  {
