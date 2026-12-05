@@ -112,6 +112,21 @@ def canh_bao_tren_may(ds: list):
         print(loi)
 
 
+def bao_ban_moi(ban: str):
+    """App đang mở nên chưa thay file được: báo người dùng tắt app rồi mở lại."""
+    if os.environ.get("YTS_KHONG_HOP"):
+        return
+    xd = chr(10)
+    loi = ("Youtube Suite AI TA có bản mới: " + ban + xd + xd
+           + "App đang mở nên chưa cập nhật được. Hãy TẮT HẲN app rồi mở lại "
+             "(bấm biểu tượng Youtube Suite AI TA hoặc YoutubeSuiteAI.exe) để nhận bản mới.")
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, loi, "Youtube Suite AI TA — Có bản mới", 0x40 | 0x40000)
+    except Exception:
+        print(loi)
+
+
 def cap_nhat():
     cfg = doc_cau_hinh()
     nguon = cfg.get("nguon", "").strip()
@@ -138,6 +153,8 @@ def cap_nhat():
         print("App đang mở — tắt app rồi mở lại để cập nhật / khôi phục.")
         if bi_sua:
             canh_bao_tren_may(bi_sua)
+        elif cu.get("phien_ban") != mf["phien_ban"]:
+            bao_ban_moi(mf["phien_ban"])
         return
 
     can_tai = list(bi_sua)
@@ -189,6 +206,7 @@ def cap_nhat():
 
 
 def mo_app():
+    os.environ["YTS_QUA_CAP_NHAT"] = "1"   # exe được mở từ đây không vòng lại bộ cập nhật
     pyw = APP / "python" / "pythonw.exe"
     cong_cu = APP / "chatgpt-tu-dong" / "chatgpt_tu_dong.py"
     if pyw.exists() and cong_cu.exists():

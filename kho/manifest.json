@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.05.0830",
+ "phien_ban": "2026.12.05.0843",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -27,8 +27,8 @@
    "size": 993
   },
   "Mo-Youtube-Suite.bat": {
-   "sha256": "c39f8a4a764a1b5e66384593cbb70549dfdc052c06e015a09c7a5323b1cb5ef4",
-   "size": 254
+   "sha256": "8bf97ae2df7cf7d2f848daf017c5931542ceccffc28b9a6e070ee71af641461b",
+   "size": 278
   },
   "Tao-bieu-tuong-Desktop.bat": {
    "sha256": "9f448da3dc7be4614500de169a62c0b2af667e8c1d9899c4c96628bfda272e93",
@@ -12524,8 +12524,8 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "1153376c6cfd80b26cedf3ae2291cc01343c09cbc8dad6404c1cee69be1e7294",
-   "size": 1455330
+   "sha256": "e339f569d6fa22a316ddb16b41bb8c960ddaa3cb217c8389859fe9fb65538273",
+   "size": 1457797
   },
   "_internal/examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
@@ -12680,8 +12680,8 @@
    "size": 56
   },
   "cap_nhat.py": {
-   "sha256": "ae2effafed4abeab0b3618fc40fcab58fa313b443e0cc5a7a334c94fddbe3332",
-   "size": 8606
+   "sha256": "b7c2e4e9517bf874d807b68b199df1f829ef15ad70f03fee389a8563d46afa15",
+   "size": 9499
   },
   "chatgpt-tu-dong/_yts_chrome_rieng.py": {
    "sha256": "3cac0c8dfc7f33714d18e6472aa25f1e72dd59a9e8ab6753e2f37c67ef121446",
@@ -12699,13 +12699,17 @@
    "sha256": "54b15caa5c1606f9f18a68a4a16e82013a81272a8404d6681191e74fa10dce18",
    "size": 21248
   },
+  "chatgpt-tu-dong/_yts_tu_cap_nhat.py": {
+   "sha256": "6950e706afcbcc1057c747e64514b2edc6099dccd71050a5fb89b48a1bb18de7",
+   "size": 1451
+  },
   "chatgpt-tu-dong/chatgpt_tu_dong.py": {
    "sha256": "11c3f7898a6ce0d6194ee7b28f5c7e2d0ea4a72fb5180df7eae9b69bafe91d24",
    "size": 59057
   },
   "chatgpt-tu-dong/gan_nut_vao_app.py": {
-   "sha256": "e18814c101150a3d3dc0e24ece5a71395ad73dd054692063c907404c030c5f02",
-   "size": 2545
+   "sha256": "f321921116e8c26f290eb5944a6f236abdac759b11b03fc83b2bae5af0ecb1a6",
+   "size": 2643
   },
   "chatgpt-tu-dong/trang.html": {
    "sha256": "0191f220e2c6e37abe56942af9c13afbf93b4971846723eecf02ae0a50a5d9ac",

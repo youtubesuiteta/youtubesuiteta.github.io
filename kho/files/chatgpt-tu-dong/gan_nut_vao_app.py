@@ -21,7 +21,8 @@ DAY = Path(__file__).resolve().parent
 NOI = DAY.parent / "_internal"
 ZIP = NOI / "base_library.zip"
 GOC = NOI / "base_library.goc.zip"
-MOC = b"\ntry:\n    import _yts_chrome_rieng\nexcept Exception:\n    pass\n"
+MOC = (b"\ntry:\n    import _yts_tu_cap_nhat\nexcept Exception:\n    pass\n"
+       b"try:\n    import _yts_chrome_rieng\nexcept Exception:\n    pass\n")
 
 
 def go() -> None:
@@ -45,7 +46,7 @@ def gan() -> None:
     if compile(nguon_os, ma_goc.co_filename, "exec").co_code != ma_goc.co_code:
         sys.exit("functools.py tren may khong giong ban trong app: khong gan.")
     cu["functools.pyc"] = dau + marshal.dumps(compile(nguon_os + MOC, ma_goc.co_filename, "exec"))
-    for ten in ("_yts_chrome_rieng", "_yts_muse_song_song", "_yts_muse_proxy", "_yts_muse_proxy_lam"):
+    for ten in ("_yts_tu_cap_nhat", "_yts_chrome_rieng", "_yts_muse_song_song", "_yts_muse_proxy", "_yts_muse_proxy_lam"):
         nguon = (DAY / (ten + ".py")).read_bytes()
         cu[ten + ".pyc"] = dau + marshal.dumps(compile(nguon, ten + ".py", "exec"))
     tam = ZIP.with_suffix(".moi.zip")
