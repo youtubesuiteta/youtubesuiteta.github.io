@@ -1,5 +1,13 @@
 [
  {
+  "ngay": "05/12/2026 — chiều",
+  "moi": [
+   "Sửa lỗi trang đăng nhập tự ẩn đi khi bấm Thêm tài khoản / đăng nhập.",
+   "Sửa lỗi máy tải từ web về hiện hộp Security Warning làm kẹt bộ cập nhật.",
+   "Cập nhật KHÔNG đụng tới thư mục data/: tài khoản đã đăng nhập được giữ nguyên."
+  ]
+ },
+ {
   "ngay": "05/12/2026 — sáng",
   "moi": [
    "Mở thẳng file YoutubeSuiteAI.exe cũng tự kiểm tra và tải bản mới rồi mới mở app (trước đây chỉ biểu tượng Desktop mới tự cập nhật).",

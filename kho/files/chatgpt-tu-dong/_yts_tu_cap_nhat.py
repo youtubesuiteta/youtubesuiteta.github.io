@@ -10,6 +10,32 @@ import os
 import sys
 
 
+class _KhoiDong:
+    """Thay STARTUPINFO cho _winapi.CreateProcess (không import subprocess lúc app còn khởi động)."""
+    dwFlags = 0
+    hStdInput = None
+    hStdOutput = None
+    hStdError = None
+    wShowWindow = 0
+    lpAttributeList = None
+
+
+def _chay_cap_nhat(app, them=""):
+    """Chạy python.exe cap_nhat.py trong cửa sổ console mới bằng CreateProcess — KHÔNG qua ShellExecute,
+    nên Windows không hiện hộp "Open File - Security Warning" với file tải từ Internet."""
+    import _winapi
+    py = os.path.join(app, "python", "python.exe")
+    lenh = '"%s" -I "%s"%s' % (py, os.path.join(app, "cap_nhat.py"), them)
+    os.environ["YTS_QUA_CAP_NHAT"] = "1"
+    os.environ["PYTHONIOENCODING"] = "utf-8"
+    h = _winapi.CreateProcess(py, lenh, None, None, False, 0x10, None, app, _KhoiDong())   # 0x10 = cửa sổ console mới
+    for x in h[:2]:
+        try:
+            _winapi.CloseHandle(x)
+        except Exception:
+            pass
+
+
 def _chuyen_qua_cap_nhat():
     if not getattr(sys, "frozen", False):
         return
@@ -22,11 +48,11 @@ def _chuyen_qua_cap_nhat():
             return   # máy của anh (bản gốc) hoặc gói thiếu bộ cập nhật: mở app như thường
     if not os.path.exists(bat):
         return
-    os.environ["YTS_QUA_CAP_NHAT"] = "1"
     try:
-        os.startfile(bat, "open", "", app)
+        _chay_cap_nhat(app)
     except Exception:
-        return   # không chạy được .bat thì cứ mở app
+        os.environ.pop("YTS_QUA_CAP_NHAT", None)
+        return   # không chạy được bộ cập nhật thì cứ mở app
     os._exit(0)
 
 
@@ -91,9 +117,7 @@ def _dong_va_cap_nhat():
     import time
     import urllib.request
     app = _app()
-    os.environ["YTS_QUA_CAP_NHAT"] = "1"
-    os.startfile(os.path.join(app, "python", "python.exe"), "open",
-                 '-I "' + os.path.join(app, "cap_nhat.py") + '" --cho-app-tat', app)
+    _chay_cap_nhat(app, " --cho-app-tat")
     try:   # đóng app êm (như nút thoát); không được thì tắt hẳn
         with open(os.path.join(app, "data", "api_key.txt"), encoding="utf-8") as f:
             khoa = f.read().strip()

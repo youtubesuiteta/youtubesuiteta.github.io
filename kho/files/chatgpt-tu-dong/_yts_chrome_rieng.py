@@ -136,13 +136,23 @@ def _tu_kiem(app):
         tep = os.path.join(goc, "yts_thu.txt")
         if not os.path.exists(tep):
             return
-        with open(tep, encoding="utf-8") as f:
+        with open(tep, encoding="utf-8-sig") as f:
             ten = f.read().strip()
         os.remove(tep)
-        for w in app.allWidgets():
-            if isinstance(w, QtWidgets.QAbstractButton) and (w.text() or "").strip() == ten and w.isVisible():
-                w.click()
-                break
+        tre = 2500
+        if "|" in ten:
+            ten, tre = ten.split("|", 1)
+            tre = int(tre)
+        if ten.startswith("goi:"):   # gọi một hàm của cửa sổ chính, vd goi:_show_muse_login_page
+            for t in app.topLevelWidgets():
+                if hasattr(t, ten[4:]):
+                    getattr(t, ten[4:])()
+                    break
+        else:
+            for w in app.allWidgets():
+                if isinstance(w, QtWidgets.QAbstractButton) and (w.text() or "").strip() == ten and w.isVisible():
+                    w.click()
+                    break
 
         def _chup():
             try:
@@ -152,9 +162,12 @@ def _tu_kiem(app):
                 _log("Tu kiem: da bam '%s' va chup cua so." % ten)
             except Exception as exc:
                 _log("tu kiem chup loi: %r" % (exc,))
-        QtCore.QTimer.singleShot(2500, _chup)
+        QtCore.QTimer.singleShot(tre, _chup)
     except Exception as exc:
         _log("tu kiem loi: %r" % (exc,))
+
+
+_da_chuyen_muse = []
 
 
 def _kiem():
@@ -185,10 +198,14 @@ def _kiem():
                         and not c.property("yts_chrome_rieng"):
                     c.hide()
                     _log("Da an nut '%s'." % ten_c.strip())
-                    for d in cha.findChildren(QtWidgets.QAbstractButton):
-                        if "Muse" in (d.text() or "") and "khoản" in (d.text() or ""):
-                            d.click()  # chuyển sang trang Muse để không còn hiện nội dung Envato
-                            break
+                    # 05/12: CHỈ bấm sang trang Muse một lần lúc mở app. Trước đây bấm mỗi lần app hiện lại nút
+                    # (vd khi mở trang đăng nhập) → trang đăng nhập bị đá đi sau 1–2 giây, nhân sự không đăng nhập được.
+                    if not _da_chuyen_muse:
+                        _da_chuyen_muse.append(1)
+                        for d in cha.findChildren(QtWidgets.QAbstractButton):
+                            if "Muse" in (d.text() or "") and "khoản" in (d.text() or ""):
+                                d.click()  # chuyển sang trang Muse để không còn hiện nội dung Envato
+                                break
             da_co = {c.property("yts_chrome_rieng") for c in cha.findChildren(QtWidgets.QAbstractButton)}
             for thu_tu, (ten_nut, url) in enumerate(_NUT_THEM):
                 if ten_nut in da_co:

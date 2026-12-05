@@ -137,6 +137,25 @@ def cho_app_tat(toi_da=90):
         time.sleep(1)
 
 
+def bo_dau_internet():
+    """Gói tải từ web về mang dấu "tải từ Internet" (Zone.Identifier): Windows hỏi "Security Warning"
+    mỗi lần mở .bat/.exe. Gỡ dấu đó khỏi file của app (chỉ khi exe còn dấu, để lần sau khỏi quét)."""
+    if not os.path.exists(str(APP / "YoutubeSuiteAI.exe") + ":Zone.Identifier"):
+        return
+    n = 0
+    for goc, thu_muc, tep in os.walk(APP):
+        if Path(goc).relative_to(APP).parts[:1] == ("data",):
+            thu_muc[:] = []
+            continue
+        for t in tep:
+            try:
+                os.remove(os.path.join(goc, t) + ":Zone.Identifier")
+                n += 1
+            except OSError:
+                pass
+    print(f"Đã gỡ dấu 'tải từ Internet' khỏi {n} file (Windows sẽ không hỏi cảnh báo khi mở app nữa).")
+
+
 def cap_nhat():
     if "--cho-app-tat" in sys.argv:
         cho_app_tat()
@@ -229,6 +248,10 @@ def mo_app():
 
 
 if __name__ == "__main__":
+    try:
+        bo_dau_internet()
+    except Exception:
+        pass
     try:
         cap_nhat()
     finally:

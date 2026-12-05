@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.05.0914",
+ "phien_ban": "2026.12.05.1557",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -12524,8 +12524,8 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "ea8d91e5307157cce8df18c6441da308f2ebb092c873e7c86e4f0096f5f47c30",
-   "size": 1465224
+   "sha256": "6a0644692792f5ebbb2f17197bfc34eab06df573526488465cf279a71204247a",
+   "size": 1466933
   },
   "_internal/examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
@@ -12680,12 +12680,12 @@
    "size": 56
   },
   "cap_nhat.py": {
-   "sha256": "52f8937fa41d8409ce546840598ac32e7c973aa13b2c7ea8e4cd89453a3d0f15",
-   "size": 9932
+   "sha256": "5fdaaddb25417bffc5f9f75244af009c85eadb85d95656626ba370a79fcd0648",
+   "size": 10866
   },
   "chatgpt-tu-dong/_yts_chrome_rieng.py": {
-   "sha256": "3cac0c8dfc7f33714d18e6472aa25f1e72dd59a9e8ab6753e2f37c67ef121446",
-   "size": 29708
+   "sha256": "3cf5273395f9d0e927d97943bed3fe800991a46bdbdbc1411b9e2dd08c99e6af",
+   "size": 30555
   },
   "chatgpt-tu-dong/_yts_muse_proxy.py": {
    "sha256": "8ca5f973b4f4e739f607d6d03f5b4dd3222f34d83bdcf5af6649fdc3f6f8af22",
@@ -12700,8 +12700,8 @@
    "size": 21248
   },
   "chatgpt-tu-dong/_yts_tu_cap_nhat.py": {
-   "sha256": "4d3ebc96a1e7f14a9b1dae357bb246fdf58bd8af65241654501e0d442a8235d0",
-   "size": 5588
+   "sha256": "2bfb8f4eb34ec23b3ad213971f495a91c9d6ad7645b0ad51df082c6c0e037ff7",
+   "size": 6587
   },
   "chatgpt-tu-dong/chatgpt_tu_dong.py": {
    "sha256": "11c3f7898a6ce0d6194ee7b28f5c7e2d0ea4a72fb5180df7eae9b69bafe91d24",
