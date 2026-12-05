@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.05.0843",
+ "phien_ban": "2026.12.05.0903",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -27,8 +27,8 @@
    "size": 993
   },
   "Mo-Youtube-Suite.bat": {
-   "sha256": "8bf97ae2df7cf7d2f848daf017c5931542ceccffc28b9a6e070ee71af641461b",
-   "size": 278
+   "sha256": "a0b9fe6bfad5ccefcb782b6d4caa278f181326c7c76b244f3b12f775261b873e",
+   "size": 426
   },
   "Tao-bieu-tuong-Desktop.bat": {
    "sha256": "9f448da3dc7be4614500de169a62c0b2af667e8c1d9899c4c96628bfda272e93",
