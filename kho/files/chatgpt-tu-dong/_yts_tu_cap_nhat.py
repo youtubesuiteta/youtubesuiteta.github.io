@@ -30,7 +30,112 @@ def _chuyen_qua_cap_nhat():
     os._exit(0)
 
 
+# ---- App đang mở: cứ 30 phút kiểm bản mới, có thì tự đóng app, cập nhật, mở lại (05/12/2026) ----
+_CHO_DAU = int(os.environ.get("YTS_CHO_DAU", "90"))          # giây sau khi mở app mới kiểm lần đầu
+_CHU_KY = 30 * 60      # sau đó cứ 30 phút
+_DEM_NGUOC = 60        # hộp báo tự đồng ý sau 60 giây nếu không ai bấm
+
+
+def _app():
+    return os.path.dirname(os.path.abspath(sys.executable))
+
+
+def _log(chu):
+    try:
+        import time
+        with open(os.path.join(_app(), "data", "logs", "tu_cap_nhat.log"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S  ") + str(chu) + chr(10))
+    except Exception:
+        pass
+
+
+def _ban_moi():
+    """Phiên bản trên kho nếu khác bản đang cài, không thì None."""
+    import json
+    import time
+    import urllib.request
+    app = _app()
+    with open(os.path.join(app, "cap_nhat.json"), encoding="utf-8") as f:
+        nguon = json.load(f).get("nguon", "").strip()
+    if not nguon.startswith(("http://", "https://")):
+        return None
+    url = nguon.rstrip("/") + "/manifest.json?t=" + str(int(time.time()))
+    req = urllib.request.Request(url, headers={"User-Agent": "YoutubeSuite-cap-nhat"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        moi = json.loads(r.read()).get("phien_ban", "")
+    try:
+        with open(os.path.join(app, ".phien_ban.json"), encoding="utf-8") as f:
+            cu = json.load(f).get("phien_ban", "")
+    except Exception:
+        cu = ""
+    return moi if moi and moi != cu else None
+
+
+def _hoi(ban):
+    """Hộp báo có đếm ngược: Có / hết giờ = cập nhật ngay; Không = để lần kiểm sau."""
+    import ctypes
+    xd = chr(10)
+    chu = ("Youtube Suite AI TA có bản mới: " + ban + xd + xd
+           + "App sẽ TỰ ĐÓNG, cập nhật rồi MỞ LẠI sau " + str(_DEM_NGUOC) + " giây (mất khoảng 1 phút)." + xd + xd
+           + "Đang dựng/xuất video dở thì bấm \"No / Không\" để hoãn, app nhắc lại sau 30 phút.")
+    u = ctypes.windll.user32
+    kieu = 0x4 | 0x40 | 0x40000 | 0x10000   # Có/Không, thông tin, trên cùng, đưa lên trước
+    try:
+        kq = u.MessageBoxTimeoutW(None, chu, "Youtube Suite AI TA — Tự cập nhật", kieu, 0, _DEM_NGUOC * 1000)
+    except Exception:
+        kq = u.MessageBoxW(None, chu, "Youtube Suite AI TA — Tự cập nhật", kieu)
+    return kq != 7   # 7 = Không
+
+
+def _dong_va_cap_nhat():
+    import time
+    import urllib.request
+    app = _app()
+    os.environ["YTS_QUA_CAP_NHAT"] = "1"
+    os.startfile(os.path.join(app, "python", "python.exe"), "open",
+                 '-I "' + os.path.join(app, "cap_nhat.py") + '" --cho-app-tat', app)
+    try:   # đóng app êm (như nút thoát); không được thì tắt hẳn
+        with open(os.path.join(app, "data", "api_key.txt"), encoding="utf-8") as f:
+            khoa = f.read().strip()
+        urllib.request.urlopen(urllib.request.Request(
+            "http://127.0.0.1:8772/thoat", data=b"", method="POST", headers={"X-API-Key": khoa}), timeout=10)
+    except Exception as e:
+        _log("thoat qua API loi: %r" % (e,))
+    time.sleep(15)
+    os._exit(0)
+
+
+def _canh_ban_moi():
+    import time
+    time.sleep(_CHO_DAU)
+    while True:
+        try:
+            ban = _ban_moi()
+            if ban:
+                _log("co ban moi " + ban)
+                if _hoi(ban):
+                    _log("tu dong cap nhat len " + ban)
+                    _dong_va_cap_nhat()
+                    return
+                _log("nguoi dung hoan")
+        except Exception as e:
+            _log("kiem ban moi loi: %r" % (e,))
+        time.sleep(_CHU_KY)
+
+
+def _bat_canh():
+    if not getattr(sys, "frozen", False) or os.environ.get("YTS_KHONG_CAP_NHAT"):
+        return
+    app = _app()
+    if not (os.path.exists(os.path.join(app, "cap_nhat.json")) and os.path.exists(os.path.join(app, "cap_nhat.py"))
+            and os.path.exists(os.path.join(app, "python", "python.exe"))):
+        return
+    import _thread
+    _thread.start_new_thread(_canh_ban_moi, ())
+
+
 try:
     _chuyen_qua_cap_nhat()
+    _bat_canh()
 except Exception:
     pass

@@ -127,7 +127,19 @@ def bao_ban_moi(ban: str):
         print(loi)
 
 
+def cho_app_tat(toi_da=90):
+    """App tự đóng để cập nhật (gọi với --cho-app-tat): chờ app tắt hẳn rồi mới thay file."""
+    print("Đang chờ app đóng để cập nhật…")
+    for _ in range(toi_da):
+        if not app_dang_chay():
+            time.sleep(3)   # cho app nhả hết file
+            return
+        time.sleep(1)
+
+
 def cap_nhat():
+    if "--cho-app-tat" in sys.argv:
+        cho_app_tat()
     cfg = doc_cau_hinh()
     nguon = cfg.get("nguon", "").strip()
     if not nguon:
