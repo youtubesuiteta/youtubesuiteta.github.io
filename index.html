@@ -87,6 +87,13 @@ footer{padding:32px 0 48px;color:var(--phu);font-size:14px;text-align:center;bor
 </header>
 
 <main class="khung">
+  <section id="co-gi-moi">
+    <h2>Có gì mới</h2>
+    <p class="ghi-chu" id="ban-moi">Đang đọc phiên bản…</p>
+    <div id="nhat-ky"></div>
+    <p class="ghi-chu">Máy đã cài: mở app bằng biểu tượng <b>Youtube Suite AI TA</b> (hoặc <code>Mo-Youtube-Suite.bat</code>) là tự nhận bản mới.</p>
+  </section>
+
   <section>
     <h2>Làm được gì</h2>
     <div class="luoi">
@@ -260,6 +267,28 @@ document.getElementById("form-dg").addEventListener("submit", async e => {
   nut.disabled = false;
 });
 taiDanhGia();
+
+// Phiên bản mới nhất + nhật ký cập nhật
+(async () => {
+  const dinhDang = v => { const m = /^(\d{4})\.(\d{2})\.(\d{2})\.(\d{2})(\d{2})$/.exec(v || "");
+    return m ? `${m[4]}:${m[5]} ngày ${m[3]}/${m[2]}/${m[1]}` : v; };
+  try {
+    const mf = await fetch("kho/manifest.json?t=" + Date.now()).then(r => r.json());
+    document.getElementById("ban-moi").textContent = "Bản mới nhất: " + mf.phien_ban + " (" + dinhDang(mf.phien_ban) + ")";
+    document.getElementById("phien-ban").textContent = "Bản " + mf.phien_ban + " · Windows 10/11 bản 64-bit · chưa hỗ trợ macOS";
+  } catch (_) { document.getElementById("ban-moi").textContent = ""; }
+  try {
+    const nk = await fetch("nhat-ky.json?t=" + Date.now()).then(r => r.json());
+    const khung = document.getElementById("nhat-ky");
+    nk.slice(0, 5).forEach(m => {
+      const the = document.createElement("div"); the.className = "the"; the.style.marginBottom = "12px";
+      const t = document.createElement("b"); t.textContent = m.ngay; the.append(t);
+      const ul = document.createElement("ul"); ul.style.margin = "8px 0 0"; ul.style.paddingLeft = "20px";
+      m.moi.forEach(x => { const li = document.createElement("li"); li.textContent = x; ul.append(li); });
+      the.append(ul); khung.append(the);
+    });
+  } catch (_) {}
+})();
 
 // Đề xuất tài khoản muốn thêm vào app
 const FORM_DX = "https://docs.google.com/forms/d/e/1FAIpQLSeOA49RJ11KAf09iiN2OvBo68Ay4MkG0LzI8w_y4dMYOSarJA/formResponse";

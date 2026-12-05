@@ -1,0 +1,11 @@
+[
+  {"ngay": "04/12/2026 — chiều", "moi": [
+    "Mỗi tài khoản Muse có ô proxy riêng ngay dưới email: dán proxy nước ngoài (host:port:user:pass hoặc socks5://…), Enter là app lưu và kiểm IP, nước.",
+    "Cột Tài khoản thêm Envato, Storyblocks, Epidemic Sound: mỗi tài khoản một Chrome riêng, đăng nhập một lần rồi chạy ngầm.",
+    "Web có mục đề xuất tài khoản muốn app thêm."
+  ]},
+  {"ngay": "04/12/2026 — trưa", "moi": [
+    "App tự kiểm tra tính toàn vẹn mỗi lần mở: file bị sửa được khôi phục về bản gốc.",
+    "Đánh giá sao và bình luận ngay trên web."
+  ]}
+]
