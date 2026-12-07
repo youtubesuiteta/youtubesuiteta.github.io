@@ -128,6 +128,70 @@ class _CongTaiKhoan:
             self.ql.accounts_changed.emit()
 
 
+# --------------------------------------------------------------------------- vá kho tài khoản: lưu không làm rớt
+def _va_kho():
+    """07/12/2026: MuseAccountStore.save() gốc ghi ĐÈ cả tệp bằng danh sách đang nhớ. Hai tiến trình app cùng
+    mở (cửa sổ chính + bản chạy ngầm --web) thì bản giữ danh sách cũ ghi đè, làm rớt tài khoản vừa thêm ở bản
+    kia (anh mất 15 tài khoản). Vá: trước khi lưu, đọc lại tệp; tài khoản có trên đĩa mà bộ nhớ chưa có (và
+    không phải do chính tiến trình này xoá) thì nhận vào rồi mới ghi."""
+    import json
+    from dataclasses import fields
+    for ten_m, ten_lop, ten_tk in ((_M_KHO, "MuseAccountStore", "MuseAccount"),
+                                   ("providers.meta_ai.account_store", "MetaAccountStore", "MetaAccount")):
+        m = sys.modules.get(ten_m)
+        lop = getattr(m, ten_lop, None)
+        Tk = getattr(m, ten_tk, None)
+        if lop is None or Tk is None or getattr(lop, "_yts_luu_gop", False):
+            continue
+
+        def tao(lop=lop, Tk=Tk, ten_lop=ten_lop):
+            luu_goc, xoa_goc = lop.save, lop.remove
+            truong = {f.name for f in fields(Tk)}
+
+            def gop(self):
+                try:
+                    raw = json.loads(self.path.read_text(encoding="utf-8"))
+                except Exception:
+                    return
+                da_xoa = getattr(self, "_yts_da_xoa", ())
+                co = {a.id for a in self.accounts}
+                them = 0
+                for item in (raw.get("accounts") or []):
+                    ma = item.get("id") if isinstance(item, dict) else None
+                    if not ma or ma in co or ma in da_xoa:
+                        continue
+                    try:
+                        self.accounts.append(Tk(**{k: v for k, v in item.items() if k in truong}))
+                        co.add(ma)
+                        them += 1
+                    except Exception as exc:
+                        _log("gop tai khoan %s loi: %r" % (ma, exc))
+                if them:
+                    _log("%s: nhan lai %d tai khoan co tren dia truoc khi luu (tong %d)."
+                         % (ten_lop, them, len(self.accounts)))
+
+            def save(self, *a, **k):
+                try:
+                    gop(self)
+                except Exception as exc:
+                    _log("gop truoc khi luu loi: %r" % (exc,))
+                return luu_goc(self, *a, **k)
+
+            def remove(self, account_id, *a, **k):
+                try:
+                    if not hasattr(self, "_yts_da_xoa"):
+                        self._yts_da_xoa = set()
+                    self._yts_da_xoa.add(account_id)
+                except Exception:
+                    pass
+                return xoa_goc(self, account_id, *a, **k)
+
+            lop.save, lop.remove = save, remove
+            lop._yts_luu_gop = True
+        tao()
+        _log("Da va %s: luu khong lam rot tai khoan." % ten_lop)
+
+
 # --------------------------------------------------------------------------- vá bộ quản lý tài khoản gốc
 _dang_giu = set()  # id tài khoản đang bị luồng phụ giữ (đang chạy)
 _cooling_goc_ham = None
@@ -380,6 +444,10 @@ def _cho():
         else:
             _log("Khong thay module Muse cua app: bo qua.")
             return
+        try:
+            _va_kho()
+        except Exception as exc:
+            _log("va kho loi: %r" % (exc,))
         _va_quan_ly()
         _va_dieu_phoi()
         _log("Da va Muse song song (toi da %d tai khoan cung luc)." % (SO_LUONG_PHU_TOI_DA + 1))
