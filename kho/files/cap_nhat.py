@@ -20,6 +20,36 @@ except Exception:
     pass
 
 APP = Path(__file__).resolve().parent
+if sys.stdout is None:   # chạy ngầm bằng pythonw (08/12/2026): không có cửa sổ đen, ghi nhật ký ra tệp
+    try:
+        _nk = APP / "data" / "logs"
+        _nk.mkdir(parents=True, exist_ok=True)
+        _tep = _nk / "cap_nhat.log"
+        if _tep.exists() and _tep.stat().st_size > 300_000:
+            _tep.unlink()
+        sys.stdout = sys.stderr = open(_tep, "a", encoding="utf-8", buffering=1)
+        print(time.strftime("---- %Y-%m-%d %H:%M:%S"), " ".join(sys.argv[1:]))
+    except Exception:
+        pass
+
+CO_KHOI_PHUC = APP / ".can_khoi_phuc"   # lần soát ngầm thấy file bị sửa: lần mở sau khôi phục
+SOAT_SAU = None                          # manifest để soát file SAU khi app đã mở (bản không đổi)
+
+
+def bao_dang_tai(so, mb):
+    """Có bản mới phải tải: hiện hộp nhỏ tự tắt để người dùng biết app sắp mở (không còn cửa sổ đen)."""
+    if os.environ.get("YTS_KHONG_HOP"):
+        return
+    def hop():
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxTimeoutW(
+                None, "Đang tải bản mới (%d file, %.1f MB).%sApp sẽ tự mở khi xong, không cần bấm gì." % (so, mb, chr(10)),
+                "Youtube Suite AI TA — đang cập nhật", 0x40 | 0x40000, 0, 7000)
+        except Exception:
+            pass
+    import threading
+    threading.Thread(target=hop, daemon=True).start()
 
 
 def chuan_bi_cua_so():
@@ -53,7 +83,7 @@ def lay(nguon: str, rel: str) -> bytes:
         if "github.io" in url:   # bỏ qua bản lưu tạm (cache) của GitHub Pages
             url += ("&" if "?" in url else "?") + "t=" + str(int(time.time()))
         req = urllib.request.Request(url, headers={"User-Agent": "YoutubeSuite-cap-nhat"})
-        with urllib.request.urlopen(req, timeout=(25 if rel == "manifest.json" else 300)) as r:
+        with urllib.request.urlopen(req, timeout=(10 if rel == "manifest.json" else 300)) as r:
             return r.read()
     return (Path(nguon) / rel).read_bytes()
 
@@ -190,6 +220,11 @@ def cap_nhat():
 
     cu = json.loads(TRANG_THAI.read_text(encoding="utf-8")) if TRANG_THAI.exists() else {}
     files_cu = cu.get("files", {})
+    if cu.get("phien_ban") == mf["phien_ban"] and not CO_KHOI_PHUC.exists() and "--soat" not in sys.argv:
+        global SOAT_SAU
+        SOAT_SAU = (mf, files_cu)   # mở app trước cho nhanh, soát file bị sửa sau (chạy ngầm)
+        print("Đang ở bản mới nhất:", mf["phien_ban"], "— mở app ngay, soát file sau.")
+        return
     print("Đang soát các file của app…", flush=True)
     bi_sua = [r for r in tep_bi_sua(mf["files"])
               if files_cu.get(r, {}).get("sha256") == mf["files"][r]["sha256"]]   # không phải do bản mới
@@ -216,6 +251,8 @@ def cap_nhat():
 
     tong = sum(mf["files"][r]["size"] for r in can_tai)
     print(f"Cập nhật lên bản {mf['phien_ban']}: {len(can_tai)} file ({tong / 1e6:.1f} MB)")
+    if can_tai:
+        bao_dang_tai(len(can_tai), tong / 1e6)
     loi = []
     for i, rel in enumerate(can_tai, 1):
         if rel.split("/")[0] == "data":
@@ -250,6 +287,8 @@ def cap_nhat():
         {"phien_ban": mf["phien_ban"] if not loi else cu.get("phien_ban", ""), "files": files_moi},
         ensure_ascii=False), encoding="utf-8")
     print("Xong." if not loi else f"Còn {len(loi)} file lỗi, lần mở sau sẽ thử lại.")
+    if not loi:
+        CO_KHOI_PHUC.unlink(missing_ok=True)
     print("Bạn muốn app thêm tài khoản nào? Đề xuất tại https://youtubesuiteta.github.io/#de-xuat")
     if bi_sua:   # khôi phục xong rồi mới hiện cảnh báo, tắt ngang cũng không giữ được file sửa
         canh_bao_tren_may(bi_sua)
@@ -277,3 +316,15 @@ if __name__ == "__main__":
     finally:
         if "--khong-mo" not in sys.argv:
             mo_app()
+    if SOAT_SAU:   # app đã mở rồi mới soát: thấy file bị sửa thì đánh dấu, lần mở sau khôi phục + cảnh báo
+        try:
+            mf, files_cu = SOAT_SAU
+            bi_sua = [r for r in tep_bi_sua(mf["files"])
+                      if files_cu.get(r, {}).get("sha256") == mf["files"][r]["sha256"]]
+            if bi_sua:
+                CO_KHOI_PHUC.write_text(chr(10).join(bi_sua), encoding="utf-8")
+                print(f"Soát sau khi mở: {len(bi_sua)} file bị sửa — lần mở sau sẽ khôi phục.")
+            else:
+                print("Soát sau khi mở: các file nguyên vẹn.")
+        except Exception as e:
+            print("Soát sau khi mở lỗi:", e)

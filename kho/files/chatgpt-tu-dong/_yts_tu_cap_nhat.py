@@ -24,11 +24,15 @@ def _chay_cap_nhat(app, them=""):
     """Chạy python.exe cap_nhat.py trong cửa sổ console mới bằng CreateProcess — KHÔNG qua ShellExecute,
     nên Windows không hiện hộp "Open File - Security Warning" với file tải từ Internet."""
     import _winapi
-    py = os.path.join(app, "python", "python.exe")
+    # 08/12/2026: chạy NGẦM bằng pythonw (không còn cửa sổ đen — nhân sự bấm vào là đứng hình, kêu suốt).
+    py = os.path.join(app, "python", "pythonw.exe")
+    co = 0x08000000   # CREATE_NO_WINDOW
+    if not os.path.exists(py):
+        py, co = os.path.join(app, "python", "python.exe"), 0x10   # gói thiếu pythonw: cửa sổ console như cũ
     lenh = '"%s" -I "%s"%s' % (py, os.path.join(app, "cap_nhat.py"), them)
     os.environ["YTS_QUA_CAP_NHAT"] = "1"
     os.environ["PYTHONIOENCODING"] = "utf-8"
-    h = _winapi.CreateProcess(py, lenh, None, None, False, 0x10, None, app, _KhoiDong())   # 0x10 = cửa sổ console mới
+    h = _winapi.CreateProcess(py, lenh, None, None, False, co, None, app, _KhoiDong())
     for x in h[:2]:
         try:
             _winapi.CloseHandle(x)
