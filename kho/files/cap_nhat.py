@@ -20,6 +20,24 @@ except Exception:
     pass
 
 APP = Path(__file__).resolve().parent
+
+
+def chuan_bi_cua_so():
+    """08/12/2026: nhân sự bấm chuột vào cửa sổ đen là Windows ĐỨNG HÌNH chương trình (chế độ QuickEdit:
+    bấm vào = chọn chữ, mọi lệnh in bị treo tới khi nhấn Enter) → cửa sổ đen mãi, app không mở.
+    Tắt QuickEdit của cửa sổ này và in ngay một dòng để cửa sổ không bao giờ trống."""
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.GetStdHandle(-10)   # STD_INPUT_HANDLE
+        m = ctypes.c_uint(0)
+        if k.GetConsoleMode(h, ctypes.byref(m)):
+            k.SetConsoleMode(h, (m.value & ~0x0040 & ~0x0020) | 0x0080)   # bỏ QUICK_EDIT + INSERT, bật EXTENDED_FLAGS
+        k.SetConsoleTitleW("Youtube Suite AI TA - đang kiểm tra bản mới, vui lòng chờ…")
+    except Exception:
+        pass
+    print("Youtube Suite AI TA: đang kiểm tra bản mới, app sẽ tự mở sau ít giây. Không cần bấm gì.", flush=True)
+
 TRANG_THAI = APP / ".phien_ban.json"
 TAM = APP / ".dang-tai"
 
@@ -35,7 +53,7 @@ def lay(nguon: str, rel: str) -> bytes:
         if "github.io" in url:   # bỏ qua bản lưu tạm (cache) của GitHub Pages
             url += ("&" if "?" in url else "?") + "t=" + str(int(time.time()))
         req = urllib.request.Request(url, headers={"User-Agent": "YoutubeSuite-cap-nhat"})
-        with urllib.request.urlopen(req, timeout=300) as r:
+        with urllib.request.urlopen(req, timeout=(25 if rel == "manifest.json" else 300)) as r:
             return r.read()
     return (Path(nguon) / rel).read_bytes()
 
@@ -172,6 +190,7 @@ def cap_nhat():
 
     cu = json.loads(TRANG_THAI.read_text(encoding="utf-8")) if TRANG_THAI.exists() else {}
     files_cu = cu.get("files", {})
+    print("Đang soát các file của app…", flush=True)
     bi_sua = [r for r in tep_bi_sua(mf["files"])
               if files_cu.get(r, {}).get("sha256") == mf["files"][r]["sha256"]]   # không phải do bản mới
     if cu.get("phien_ban") == mf["phien_ban"] and not bi_sua:
@@ -248,6 +267,7 @@ def mo_app():
 
 
 if __name__ == "__main__":
+    chuan_bi_cua_so()
     try:
         bo_dau_internet()
     except Exception:
