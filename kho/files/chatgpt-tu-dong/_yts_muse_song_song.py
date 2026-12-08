@@ -5,7 +5,7 @@ App gốc chỉ có MỘT trang Muse + MỘT bộ chạy (MuseRunner): tài kho�
 tài khoản khác, nên 5 tài khoản vẫn chỉ tạo 1 tin mỗi lúc. Module này (nạp cùng _yts_chrome_rieng từ
 base_library.zip) vá bộ điều phối ChatVideoDispatcher lúc chạy:
 
-- Thêm tối đa 4 "luồng phụ": mỗi luồng = một trang Muse riêng (MuseClient, profile của MỘT tài khoản) + một
+- Thêm tối đa 9 "luồng phụ": mỗi luồng = một trang Muse riêng (MuseClient, profile của MỘT tài khoản) + một
   MuseRunner riêng, dùng CHUNG hàng đợi + khoá CSV + file log với luồng chính. Luồng nào rảnh thì lấy batch kế.
 - Luồng chính vẫn dùng tài khoản đang chọn và bộ xoay vòng gốc; các luồng phụ mỗi luồng giữ cố định một
   tài khoản khác (đã tick xoay vòng, còn cookie, không tạm nghỉ, còn hạn mức). Bộ xoay vòng gốc coi tài khoản
@@ -19,7 +19,7 @@ import sys
 import time
 import _thread
 
-SO_LUONG_PHU_TOI_DA = 4  # + luồng chính = 5 tài khoản cùng lúc
+SO_LUONG_PHU_TOI_DA = 9  # + luồng chính = 10 tài khoản cùng lúc
 _M_DIEU_PHOI = "features.generation.application.chat_video_dispatcher"
 _M_RUNNER = "features.generation.application.muse_runner"
 _M_QUAN_LY = "features.generation.application.muse_accounts"
