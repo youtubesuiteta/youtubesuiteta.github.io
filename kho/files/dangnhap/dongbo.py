@@ -76,6 +76,15 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path) -> dict
     xa = goi("/rest/v1/kho_dong_bo", "GET", token=token, tham_so={"select": "khoa,du_lieu,cap_nhat"}) or []
     xa = {r["khoa"]: r for r in xa}
     sao = APP / "dong_bo_sao_luu" / time.strftime("%Y%m%d-%H%M%S")
+    if not tt_tep.exists():   # lần đồng bộ ĐẦU TIÊN của máy này: chép nguyên danh sách tài khoản/proxy/cài đặt cũ ra chỗ an toàn
+        for k0, p0 in danh_sach().items():
+            try:
+                if p0.is_file():
+                    d0 = APP / "dong_bo_sao_luu" / "truoc-lan-dau" / k0
+                    if not d0.exists():
+                        d0.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(p0, d0)
+            except Exception:
+                pass
     day, keo, gop, loi = [], [], [], []
     for k, p in danh_sach().items():
         try:
