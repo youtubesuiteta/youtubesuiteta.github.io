@@ -136,6 +136,11 @@ def thuc_hien(kh: dict) -> list:
             nk.append("cat %s: %d muc" % (b["cat"], cat(b["cat"])))
         elif "lay" in b:
             nk.append("lay %s: %d muc" % (b["lay"], lay(b["lay"])))
+    if kh.get("tach_dau"):
+        try:
+            nk.append(tach_lan_dau(kh["tach_dau"]["uid"], kh["tach_dau"]["giu"]))
+        except Exception as exc:
+            nk.append("tach lan dau loi: %r" % (exc,))
     dat_chu(kh.get("chu"))
     try:
         tep_ke_hoach().unlink()
@@ -172,10 +177,65 @@ def sau_dang_nhap(uid: str, email: str, may_chu_trong) -> bool:
     return True
 
 
-def sau_dang_xuat() -> bool:
-    """Gọi khi đăng xuất. Trả True nếu phải tắt app để cất ngăn."""
+def sau_dang_xuat(giu=None) -> bool:
+    """Gọi khi đăng xuất. Trả True nếu phải tắt app để cất ngăn.
+    giu = {"muse": [mã], "chrome": [mã]} danh sách trên máy chủ của tài khoản (để tách đồ của máy bị trộn vào)."""
     c = chu()
     if not c:
         return False
-    _ghi(tep_ke_hoach(), {"buoc": [{"cat": c["uid"]}], "chu": None, "luc": time.strftime("%Y-%m-%d %H:%M:%S")})
+    kh = {"buoc": [{"cat": c["uid"]}], "chu": None, "luc": time.strftime("%Y-%m-%d %H:%M:%S")}
+    if giu:
+        kh["tach_dau"] = {"uid": c["uid"], "giu": giu}
+    _ghi(tep_ke_hoach(), kh)
     return True
+
+
+def tach_lan_dau(uid: str, giu: dict) -> str:
+    """Bản 0.1.4 trở về trước: đăng nhập vào máy người khác làm danh sách của máy trộn vào tài khoản.
+    Dữ liệu gốc của máy nằm ở dong_bo_sao_luu/truoc-lan-dau. Tài khoản nào trong đó KHÔNG có trên máy chủ của
+    tài khoản vừa đăng xuất là của máy: trả nó (kèm hồ sơ đăng nhập) về ngăn _chua_ro, bỏ khỏi ngăn tài khoản."""
+    import shutil
+    B = APP / "dong_bo_sao_luu" / "truoc-lan-dau"
+    if not B.is_dir():
+        return "khong co truoc-lan-dau"
+    ngan_tk = kho() / _an_toan(uid)
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    tach = {}
+    for tep, loai, lay_ds in (("muse_accounts.json", "muse", lambda d: d.get("accounts", [])),
+                              ("chrome_tk.json", "chrome", lambda d: d)):
+        d = _doc(B / tep)
+        if d is None:
+            continue
+        tach[loai] = [x.get("id") for x in lay_ds(d) if x.get("id") and x.get("id") not in set(giu.get(loai) or [])]
+    if not any(tach.values()):
+        os.replace(B, B.with_name("truoc-lan-dau.da-xet-" + ts))
+        return "khong co gi cua may"
+    dich = kho() / "_chua_ro"
+    if dich.exists():
+        dich = kho() / ("_chua_ro-" + ts)
+    dich.mkdir(parents=True)
+    for p in B.iterdir():
+        if p.is_file() and p.suffix == ".json":
+            shutil.copy2(p, dich / p.name)
+    for loai, thu in (("muse", "muse_profiles"), ("chrome", "chrome_tk")):
+        for ma in tach.get(loai, []):
+            p = ngan_tk / thu / _an_toan(ma)
+            if p.is_dir():
+                (dich / thu).mkdir(parents=True, exist_ok=True)
+                os.replace(p, dich / thu / ma)
+    for tep, loai in (("muse_accounts.json", "muse"), ("chrome_tk.json", "chrome")):
+        p = ngan_tk / tep
+        d = _doc(p)
+        if d is None or not tach.get(loai):
+            continue
+        shutil.copy2(p, p.with_name(p.name + ".truoc-tach-" + ts))
+        bo = set(tach[loai])
+        if loai == "muse":
+            d["accounts"] = [a for a in d.get("accounts", []) if a.get("id") not in bo]
+            if d.get("current_id") in bo:
+                d["current_id"] = d["accounts"][0]["id"] if d["accounts"] else None
+        else:
+            d = [x for x in d if x.get("id") not in bo]
+        _ghi(p, d)
+    os.replace(B, B.with_name("truoc-lan-dau.da-tach-" + ts))
+    return "tach ve %s: %s" % (dich.name, json.dumps(tach))

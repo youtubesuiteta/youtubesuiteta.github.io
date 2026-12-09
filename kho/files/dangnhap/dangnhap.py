@@ -182,9 +182,26 @@ def vao_ngan(j: dict) -> bool:
     return ngan.sau_dang_nhap(jwt_uid(tk), (j.get("user") or {}).get("email", ""), lambda: may_chu_trong(tk))
 
 
+def ds_tren_may_chu(p: dict):
+    """Mã tài khoản Muse/Chrome của tài khoản này trên máy chủ (None nếu không đọc được)."""
+    try:
+        giu = {}
+        for tep, loai in (("muse_accounts.json", "muse"), ("chrome_tk.json", "chrome")):
+            r = goi("/rest/v1/kho_dong_bo", "GET", token=p["access_token"], tham_so={"select": "du_lieu", "khoa": "eq." + tep})
+            if not r:
+                giu[loai] = []
+                continue
+            x = json.loads(dongbo.giai_ma(p["khoa"], r[0]["du_lieu"]).decode("utf-8"))
+            giu[loai] = [a.get("id") for a in (x.get("accounts", []) if loai == "muse" else x)]
+        return giu
+    except Exception:
+        return None
+
+
 def thoat() -> bool:
     """Đăng xuất. True = phải mở lại app để cất ngăn dữ liệu của tài khoản này."""
     p = doc_json(DU_LIEU / "session.json", {})
+    giu = ds_tren_may_chu(p) if p.get("access_token") and p.get("khoa") else None
     if p.get("access_token"):
         try:
             goi("/auth/v1/logout", "POST", token=p["access_token"])
@@ -194,7 +211,7 @@ def thoat() -> bool:
         (DU_LIEU / "session.json").unlink()
     except OSError:
         pass
-    return ngan.sau_dang_xuat()
+    return ngan.sau_dang_xuat(giu)
 
 
 class XuLy(BaseHTTPRequestHandler):

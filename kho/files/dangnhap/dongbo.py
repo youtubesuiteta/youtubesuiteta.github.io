@@ -245,6 +245,21 @@ def _cac_muc(xa: dict, day_du: bool) -> dict:
     return ds
 
 
+def _con_trong_ds(k: str) -> bool:
+    """Cookie Muse/Chrome chỉ thuộc tài khoản app khi mã của nó còn trong danh sách đang dùng."""
+    p = k.split("/")
+    try:
+        if p[1] == "muse":
+            d = json.loads((APP / "muse_accounts.json").read_text(encoding="utf-8"))
+            return p[2] in {a.get("id") for a in d.get("accounts", [])}
+        if p[1] == "chrome":
+            d = json.loads((APP / "chrome_tk.json").read_text(encoding="utf-8"))
+            return p[2] in {x.get("id") for x in d}
+    except Exception:
+        return True
+    return True
+
+
 def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path, day_du: bool = False) -> dict:
     tt_tep = thu_muc_trang_thai / "dongbo_trang_thai.json"
     try:
@@ -268,8 +283,14 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path, day_du:
     day, keo, gop, loi, ban = [], [], [], [], []
     for k, m in muc:
         try:
+            if k.startswith("cookie/") and not _con_trong_ds(k):
+                tt.pop(k, None)
+                continue   # tài khoản không còn trong danh sách của tài khoản này: không đồng bộ cookie của nó
             rb = giai_ma(khoa, xa[k]["du_lieu"]) if k in xa and xa[k].get("du_lieu") else None
             cu = tt.get(k)
+            if k.startswith("cookie/") and rb is None and cu is not None:
+                tt.pop(k, None)
+                continue   # máy chủ đã xoá mục này (tách khỏi tài khoản): không đẩy ngược lên
             if isinstance(m, CookieChrome) and rb is not None and cu == _bam(rb) and not day_du:
                 continue   # cookie Chrome trên máy chủ chưa đổi; lần tự động không cần mở Chrome để đọc
             lb = m.doc()
