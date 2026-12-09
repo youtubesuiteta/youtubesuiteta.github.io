@@ -149,14 +149,14 @@ def jwt_uid(token: str) -> str:
     return json.loads(base64.urlsafe_b64decode(b))["sub"]
 
 
-def dong_bo() -> dict:
+def dong_bo(day_du: bool = False) -> dict:
     p = phien()
     if not p:
         raise Loi("Chưa đăng nhập.")
     if not p.get("khoa"):
         raise Loi("Cần Đăng xuất rồi đăng nhập lại một lần để bật đồng bộ.")
     ghi_nhan(p["access_token"])
-    return dongbo.chay(goi, p["access_token"], jwt_uid(p["access_token"]), p["khoa"], DU_LIEU)
+    return dongbo.chay(goi, p["access_token"], jwt_uid(p["access_token"]), p["khoa"], DU_LIEU, day_du)
 
 
 def vai_tro() -> str:
@@ -257,7 +257,7 @@ class XuLy(BaseHTTPRequestHandler):
                 goi("/auth/v1/recover", "POST", {"email": str(t.get("email", "")).strip().lower()})
                 return self._json({"ok": True, "thong_bao": "Nếu email có tài khoản, thư đặt lại mật khẩu đã được gửi."})
             if d == "/api/dong-bo":
-                return self._json(dong_bo())
+                return self._json(dong_bo(bool(t.get("day_du"))))
             if d == "/api/qt/duyet":
                 p = phien()
                 goi("/rest/v1/nguoi_dung", "PATCH", {"da_duyet": True, "bi_khoa": False}, token=p["access_token"], tham_so={"id": "eq." + str(t.get("id"))})

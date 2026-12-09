@@ -43,6 +43,11 @@ def danh_sach() -> dict:
     d = {}
     for t in TEP_CO_DINH:
         d[t] = APP / t
+    mp = APP / "muse_profiles"
+    if mp.is_dir():
+        for h in mp.iterdir():
+            if (h / "Cookies").is_file():
+                d["cookie/muse/%s/Cookies" % h.name] = h / "Cookies"
     return d
 
 
@@ -67,7 +72,171 @@ def _bam(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path) -> dict:
+class TepMay:
+    """Một tệp trên máy này."""
+    def __init__(self, p: Path):
+        self.p = p
+
+    def doc(self):
+        return self.p.read_bytes() if self.p.is_file() else None
+
+    def gio(self):
+        return self.p.stat().st_mtime if self.p.is_file() else None
+
+    def ghi(self, b: bytes, sao: Path, k: str):
+        if self.p.is_file():
+            d = sao / k; d.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(self.p, d)
+        self.p.parent.mkdir(parents=True, exist_ok=True)
+        if self.p.name == "Cookies":   # tệp cookie Chromium: bỏ nhật ký cũ để không lẫn với bản mới
+            try:
+                self.p.with_name("Cookies-journal").unlink()
+            except OSError:
+                pass
+        tam = self.p.with_name(self.p.name + ".tam"); tam.write_bytes(b); os.replace(tam, self.p)
+
+
+class CookieChrome:
+    """Cookie đăng nhập của một tài khoản Chrome riêng (AI84, ChatGPT, Chrome, Envato, Storyblocks, Epidemic).
+    Chrome mã hoá tệp cookie theo từng máy Windows nên không chép tệp: đọc/nạp qua cổng điều khiển Chrome."""
+    def __init__(self, ma: str, day_du: bool):
+        self.ma, self.day_du = ma, day_du
+        self.thu = APP / "chrome_tk" / ma
+
+    def _dang_chay(self):
+        """Cổng điều khiển nếu Chrome của hồ sơ này đang chạy, ngược lại None."""
+        return _chrome_dang_chay().get(str(self.thu).lower().rstrip(chr(92) + "/"))
+
+    def _mo(self):
+        """Trả (cổng, có phải em tự mở không). None nếu không được mở lúc này."""
+        c = self._dang_chay()
+        if c:
+            return c, False
+        if not self.day_du:
+            return None
+        import socket, subprocess
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); cong = s.getsockname()[1]; s.close()
+        chrome = next((p for p in (os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+                                   os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+                                   os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe")) if os.path.exists(p)), None)
+        if not chrome:
+            raise RuntimeError("không thấy Google Chrome")
+        self.thu.mkdir(parents=True, exist_ok=True)
+        subprocess.Popen([chrome, "--user-data-dir=%s" % self.thu, "--remote-debugging-port=%d" % cong,
+                          "--remote-allow-origins=http://127.0.0.1", "--no-first-run", "--no-default-browser-check",
+                          "--headless=new", "about:blank"], close_fds=True, creationflags=0x08000000)
+        for _ in range(60):
+            if _cdp(cong, "/json/version"):
+                return cong, True
+            time.sleep(0.5)
+        raise RuntimeError("Chrome không mở được")
+
+    def _lam(self, ham):
+        m = self._mo()
+        if m is None:
+            raise PermissionError("chrome dang ban")
+        cong, tu_mo = m
+        import websocket
+        ws = websocket.create_connection(_cdp(cong, "/json/version")["webSocketDebuggerUrl"], timeout=30, origin="http://127.0.0.1")
+        so = [0]
+
+        def goi(pt, ts=None):
+            so[0] += 1
+            ws.send(json.dumps({"id": so[0], "method": pt, "params": ts or {}}))
+            while True:
+                t = json.loads(ws.recv())
+                if t.get("id") == so[0]:
+                    if "error" in t:
+                        raise RuntimeError(t["error"].get("message"))
+                    return t.get("result", {})
+        try:
+            return ham(goi)
+        finally:
+            if tu_mo:
+                try:
+                    goi("Browser.close")
+                except Exception:
+                    pass
+                time.sleep(2)
+            try:
+                ws.close()
+            except Exception:
+                pass
+
+    def doc(self):
+        if not self.thu.is_dir():
+            return None
+        ck = self._lam(lambda goi: goi("Storage.getCookies").get("cookies", []))
+        ck = sorted(ck, key=lambda c: (c.get("domain", ""), c.get("name", ""), c.get("path", "")))
+        return json.dumps(ck, ensure_ascii=False, sort_keys=True).encode("utf-8")
+
+    def gio(self):
+        return None
+
+    def ghi(self, b: bytes, sao: Path, k: str):
+        giu = ("name", "value", "domain", "path", "secure", "httpOnly", "sameSite", "expires", "priority",
+               "sourceScheme", "sourcePort", "partitionKey")
+        ds = []
+        for c in json.loads(b.decode("utf-8")):
+            x = {t: c[t] for t in giu if t in c}
+            if c.get("session") or not x.get("expires") or x["expires"] < 0:
+                x["expires"] = time.time() + 30 * 86400   # cookie phiên: giữ 30 ngày để còn sau khi đóng Chrome
+            ds.append(x)
+        self._lam(lambda goi: goi("Storage.setCookies", {"cookies": ds}))
+
+
+_CHAY = {"luc": 0, "ds": {}}
+
+
+def _chrome_dang_chay() -> dict:
+    """{thư mục hồ sơ (chữ thường): cổng điều khiển} của các Chrome đang chạy có cổng điều khiển."""
+    if time.time() - _CHAY["luc"] < 20:
+        return _CHAY["ds"]
+    ds = {}
+    try:
+        import re, subprocess
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | ForEach-Object { $_.CommandLine }"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, creationflags=0x08000000)
+        for dong in r.stdout.splitlines():
+            if "--remote-debugging-port=" not in dong or "--type=" in dong:
+                continue
+            m1 = re.search(r'--user-data-dir=(?:"([^"]+)"|(\S+))', dong)
+            m2 = re.search(r"--remote-debugging-port=(\d+)", dong)
+            if m1 and m2:
+                ds[(m1.group(1) or m1.group(2)).lower().rstrip(chr(92) + "/")] = int(m2.group(1))
+    except Exception:
+        pass
+    _CHAY.update(luc=time.time(), ds=ds)
+    return ds
+
+
+def _cdp(cong, duong):
+    import urllib.request
+    try:
+        return json.loads(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+            "http://127.0.0.1:%d%s" % (cong, duong), timeout=2).read())
+    except Exception:
+        return None
+
+
+def _cac_muc(xa: dict, day_du: bool) -> dict:
+    ds = {k: TepMay(p) for k, p in danh_sach().items()}
+    for k in xa:   # cookie Muse có trên máy chủ mà máy này chưa có hồ sơ đó
+        if k.startswith("cookie/muse/") and k not in ds and len(k.split("/")) == 4 and ".." not in k:
+            ds[k] = TepMay(APP / "muse_profiles" / k.split("/")[2] / "Cookies")
+    ma_tk = set()
+    try:
+        ma_tk = {t["id"] for t in json.loads((APP / "chrome_tk.json").read_text(encoding="utf-8")) if t.get("id")}
+    except Exception:
+        pass
+    ma_tk |= {k.split("/")[2] for k in xa if k.startswith("cookie/chrome/") and len(k.split("/")) == 3}
+    for ma in ma_tk:
+        if ma and "/" not in ma and ".." not in ma and "\\" not in ma:
+            ds["cookie/chrome/" + ma] = CookieChrome(ma, day_du)
+    return ds
+
+
+def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path, day_du: bool = False) -> dict:
     tt_tep = thu_muc_trang_thai / "dongbo_trang_thai.json"
     try:
         tt = json.loads(tt_tep.read_text(encoding="utf-8"))
@@ -85,14 +254,17 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path) -> dict
                         d0.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(p0, d0)
             except Exception:
                 pass
-    day, keo, gop, loi = [], [], [], []
-    for k, p in danh_sach().items():
+    # tệp cấu hình trước (để danh sách tài khoản Chrome có trước khi nạp cookie), cookie sau
+    muc = sorted(_cac_muc(xa, day_du).items(), key=lambda kv: (kv[0].startswith("cookie/"), kv[0]))
+    day, keo, gop, loi, ban = [], [], [], [], []
+    for k, m in muc:
         try:
-            lb = p.read_bytes() if p.is_file() else None
-            rb = None
-            if k in xa and xa[k].get("du_lieu"):
-                rb = giai_ma(khoa, xa[k]["du_lieu"])
-            lh, rh, cu = (_bam(lb) if lb is not None else None), (_bam(rb) if rb is not None else None), tt.get(k)
+            rb = giai_ma(khoa, xa[k]["du_lieu"]) if k in xa and xa[k].get("du_lieu") else None
+            cu = tt.get(k)
+            if isinstance(m, CookieChrome) and rb is not None and cu == _bam(rb) and not day_du:
+                continue   # cookie Chrome trên máy chủ chưa đổi; lần tự động không cần mở Chrome để đọc
+            lb = m.doc()
+            lh, rh = (_bam(lb) if lb is not None else None), (_bam(rb) if rb is not None else None)
             if lh == rh:
                 tt[k] = lh; continue
             ghi_may, ghi_xa = None, None
@@ -106,20 +278,17 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path) -> dict
                 ghi_xa = lb
             else:
                 try:
-                    g = _gop(json.loads(lb.decode("utf-8")), json.loads(rb.decode("utf-8")))
+                    g = _gop(json.loads(lb.decode("utf-8")), json.loads(rb.decode("utf-8"))) if not k.startswith("cookie/") else None
                 except Exception:
                     g = None
                 if g is not None:
                     nb = json.dumps(g, ensure_ascii=False, indent=1).encode("utf-8"); ghi_may = ghi_xa = nb; gop.append(k)
-                elif p.stat().st_mtime > time.mktime(time.strptime(str(xa[k]["cap_nhat"])[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone:
+                elif m.gio() is None or m.gio() > time.mktime(time.strptime(str(xa[k]["cap_nhat"])[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone:
                     ghi_xa = lb
                 else:
                     ghi_may = rb
             if ghi_may is not None and ghi_may != lb:
-                if lb is not None:
-                    d = sao / k; d.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(p, d)
-                p.parent.mkdir(parents=True, exist_ok=True)
-                tam = p.with_name(p.name + ".tam"); tam.write_bytes(ghi_may); os.replace(tam, p)
+                m.ghi(ghi_may, sao, k)
                 keo.append(k)
             if ghi_xa is not None and ghi_xa != rb:
                 goi("/rest/v1/kho_dong_bo", "POST", [{"user_id": uid, "khoa": k, "du_lieu": ma_hoa(khoa, ghi_xa),
@@ -127,8 +296,10 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path) -> dict
                     them_header={"Prefer": "resolution=merge-duplicates,return=minimal"})
                 day.append(k)
             tt[k] = _bam(ghi_may if ghi_may is not None else ghi_xa)
+        except PermissionError:
+            ban.append(k)   # app/Chrome đang giữ (hồ sơ đang mở): lần sau sẽ đồng bộ
         except Exception as exc:
             loi.append("%s: %s" % (k, str(exc)[:80]))
     thu_muc_trang_thai.mkdir(parents=True, exist_ok=True)
     tt_tep.write_text(json.dumps(tt), encoding="utf-8")
-    return {"ok": not loi, "day": len(day), "keo": len(keo), "gop": len(gop), "loi": loi, "tep_keo": keo}
+    return {"ok": not loi, "day": len(day), "keo": len(keo), "gop": len(gop), "ban": len(ban), "loi": loi, "tep_keo": keo}
