@@ -210,7 +210,10 @@ def ds_tren_may_chu(p: dict):
 def thoat() -> bool:
     """Đăng xuất. True = phải mở lại app để cất ngăn dữ liệu của tài khoản này."""
     p = doc_json(DU_LIEU / "session.json", {})
-    giu = ds_tren_may_chu(p) if p.get("access_token") and p.get("khoa") else None
+    giu = None
+    c = ngan.chu()
+    if p.get("access_token") and p.get("khoa") and c and c.get("uid") == jwt_uid(p["access_token"]) and not ngan.ke_hoach():
+        giu = ds_tren_may_chu(p)   # chỉ khi đúng chủ ngăn đăng xuất (09/12: lần chuyển dở từng dời nhầm hồ sơ)
     if p.get("access_token"):
         try:
             goi("/auth/v1/logout", "POST", token=p["access_token"])

@@ -95,9 +95,10 @@ def cat(ten: str) -> int:
             continue
         d = dich / m
         d.parent.mkdir(parents=True, exist_ok=True)
-        if d.exists():   # ngăn đã có mục này (hiếm): giữ bản cũ, đổi tên chứ không xoá
-            os.replace(d, d.with_name(d.name + ".cu-" + time.strftime("%Y%m%d-%H%M%S")))
-        os.replace(p, d)
+        if d.exists():   # ngăn đã có mục này (lần cất trước làm dở): GIỮ bản trong ngăn, mục mới (app vừa tự tạo) để riêng
+            os.replace(p, d.with_name(d.name + ".moi-" + time.strftime("%Y%m%d-%H%M%S")))
+        else:
+            os.replace(p, d)
         so += 1
     return so
 
@@ -200,6 +201,10 @@ def sau_dang_xuat(giu=None) -> bool:
     c = chu()
     if not c:
         return False
+    cu = ke_hoach()
+    if cu and cu.get("chu") and cu["chu"].get("uid") != c["uid"]:
+        c = cu["chu"]   # đang có lần chuyển dở: ngăn đang mở thật ra là của tài khoản trong kế hoạch đó
+        giu = None
     kh = {"buoc": [{"cat": c["uid"]}], "chu": None, "luc": time.strftime("%Y-%m-%d %H:%M:%S")}
     if giu:
         kh["tach_dau"] = {"uid": c["uid"], "giu": giu}
@@ -213,6 +218,8 @@ def tach_lan_dau(uid: str, giu: dict) -> str:
     tài khoản vừa đăng xuất là của máy: trả nó (kèm hồ sơ đăng nhập) về ngăn _chua_ro, bỏ khỏi ngăn tài khoản."""
     import shutil
     B = APP / "dong_bo_sao_luu" / "truoc-lan-dau"
+    if not giu or not (giu.get("muse") or giu.get("chrome")):
+        return "khong tach: khong co danh sach tai khoan"
     if not B.is_dir():
         return "khong co truoc-lan-dau"
     ngan_tk = kho() / _an_toan(uid)

@@ -59,39 +59,81 @@ def tat_tien_trinh_giu_data():
     time.sleep(2)
 
 
+def cac_app():
+    """PID mọi cửa sổ YoutubeSuiteAI.exe của thư mục app này (kể cả khi người dùng lỡ mở thêm)."""
+    lenh = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process -Filter \"Name='YoutubeSuiteAI.exe'\" | "
+            "ForEach-Object { '' + $_.ProcessId + '|' + $_.ExecutablePath }")
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", lenh], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=KHONG_CUA_SO, timeout=60)
+    ra = []
+    for dong in r.stdout.splitlines():
+        pid, _, duong = dong.partition("|")
+        if pid.strip().isdigit() and str(APP_DIR).lower() in duong.lower():
+            ra.append(int(pid))
+    return ra
+
+
+def giu_khoa():
+    """Chỉ MỘT bộ chuyển chạy một lúc (lần trước 2 bộ chạy chồng làm cất dở)."""
+    k = APP_DIR / "data" / "dangnhap" / "doi_ngan.khoa"
+    try:
+        if k.exists() and time.time() - k.stat().st_mtime < 180:
+            return None
+        k.write_text(str(os.getpid()))
+        return k
+    except OSError:
+        return None
+
+
 def main():
     kh = ngan.ke_hoach()
     if not kh:
         log("khong co ke hoach")
         return
-    for _ in range(240):
-        if not PID or not con_chay(PID):
-            break
-        time.sleep(0.5)
-    else:
-        log("app khong tat, huy chuyen ngan")
+    khoa = giu_khoa()
+    if not khoa:
+        log("dang co bo chuyen khac chay, bo qua")
         return
-    time.sleep(1.5)
-    if kh.get("buoc"):   # chỉ khi chuyển ngăn mới phải tắt Chrome riêng; mở lại để hiện dữ liệu thì không
-        tat_tien_trinh_giu_data()
-    loi = None
-    for lan in range(5):
+    try:
+        for _ in range(60):   # chờ app tắt (app tự tắt cứng sau 8 s)
+            if not PID or not con_chay(PID):
+                break
+            time.sleep(0.5)
+        time.sleep(1.5)
+        if kh.get("buoc"):
+            for pid in cac_app():   # cửa sổ lỡ mở thêm trong lúc chuyển: tắt để nhả tệp
+                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=KHONG_CUA_SO)
+                log("tat cua so app mo them %d" % pid)
+            tat_tien_trinh_giu_data()
+        loi = None
+        for lan in range(8):
+            try:
+                log("; ".join(ngan.thuc_hien(kh)))
+                loi = None
+                break
+            except PermissionError as exc:   # tệp còn bị giữ: chờ, tắt lại tiến trình giữ tệp, thử lại (phần đã chuyển vẫn đúng chỗ)
+                loi = exc
+                time.sleep(3)
+                if kh.get("buoc"):
+                    tat_tien_trinh_giu_data()
+                kh = ngan.ke_hoach() or kh
+        if loi:
+            log("chuyen ngan loi: %r" % (loi,))
+            kh["lan_loi"] = int(kh.get("lan_loi") or 0) + 1
+            try:
+                if kh["lan_loi"] >= 3:   # 3 lần vẫn kẹt: cất kế hoạch sang bên để app dùng được, dữ liệu chỉ đổi chỗ, không mất
+                    os.replace(ngan.tep_ke_hoach(), ngan.tep_ke_hoach().with_name("doi_ngan.loi.json"))
+                else:   # giữ kế hoạch: lần mở app sau làm tiếp phần còn lại
+                    ngan._ghi(ngan.tep_ke_hoach(), kh)
+            except OSError:
+                pass
+    finally:
         try:
-            log("; ".join(ngan.thuc_hien(kh)))
-            loi = None
-            break
-        except PermissionError as exc:   # tệp còn bị giữ: chờ rồi thử lại (os.replace dở dang thì phần đã chuyển vẫn đúng chỗ)
-            loi = exc
-            time.sleep(3)
-            kh = ngan.ke_hoach() or kh
-    if loi:
-        log("chuyen ngan loi: %r" % (loi,))
-        try:   # không để app mở lại rồi tắt mãi: cất kế hoạch hỏng sang bên, dữ liệu không mất (chỉ đổi tên, không xoá)
-            os.replace(ngan.tep_ke_hoach(), ngan.tep_ke_hoach().with_name("doi_ngan.loi.json"))
+            khoa.unlink()
         except OSError:
             pass
     exe = APP_DIR / "YoutubeSuiteAI.exe"
-    if exe.exists():
+    if exe.exists() and not cac_app():
         subprocess.Popen([str(exe)], cwd=str(APP_DIR), close_fds=True)
         log("da mo lai app")
 
