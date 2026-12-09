@@ -7,6 +7,7 @@ from pathlib import Path
 
 APP = Path(os.environ.get("YTS_APP_DATA") or r"D:\não\YoutubeSuite\data")
 VNC = Path(os.environ.get("YTS_VNC_DATA") or r"D:\não\VNC-rieng\data")
+HO_SO_QT = ("browser_profile", "meta_profile", "muse_profile", "google_flow_profile")
 TEP_CO_DINH = ["muse_accounts.json", "muse_proxy.json", "chrome_tk.json", "chrome_tk_cai_dat.json",
                "generation_settings.json", "google_flow_api.json", "anh_dinh_kem.json"]
 
@@ -48,6 +49,9 @@ def danh_sach() -> dict:
         for h in mp.iterdir():
             if (h / "Cookies").is_file():
                 d["cookie/muse/%s/Cookies" % h.name] = h / "Cookies"
+    for ten in HO_SO_QT:   # hồ sơ trình duyệt trong app (Envato/Footage, Meta, Muse cũ, Google Flow): cookie không mã hoá theo máy
+        if (APP / ten / "Cookies").is_file():
+            d["cookie/qt/%s/Cookies" % ten] = APP / ten / "Cookies"
     return d
 
 
@@ -98,9 +102,9 @@ class TepMay:
 class CookieChrome:
     """Cookie đăng nhập của một tài khoản Chrome riêng (AI84, ChatGPT, Chrome, Envato, Storyblocks, Epidemic).
     Chrome mã hoá tệp cookie theo từng máy Windows nên không chép tệp: đọc/nạp qua cổng điều khiển Chrome."""
-    def __init__(self, ma: str, day_du: bool):
+    def __init__(self, ma: str, day_du: bool, thu: Path = None):
         self.ma, self.day_du = ma, day_du
-        self.thu = APP / "chrome_tk" / ma
+        self.thu = thu or (APP / "chrome_tk" / ma)
 
     def _dang_chay(self):
         """Cổng điều khiển nếu Chrome của hồ sơ này đang chạy, ngược lại None."""
@@ -224,6 +228,11 @@ def _cac_muc(xa: dict, day_du: bool) -> dict:
     for k in xa:   # cookie Muse có trên máy chủ mà máy này chưa có hồ sơ đó
         if k.startswith("cookie/muse/") and k not in ds and len(k.split("/")) == 4 and ".." not in k:
             ds[k] = TepMay(APP / "muse_profiles" / k.split("/")[2] / "Cookies")
+    for k in xa:
+        if k.startswith("cookie/qt/") and k not in ds and k.split("/")[2] in HO_SO_QT:
+            ds[k] = TepMay(APP / k.split("/")[2] / "Cookies")
+    if (APP / "chrome_rieng").is_dir() or "cookie/chrome_rieng" in xa:   # Chrome riêng ChatGPT (bản đầu)
+        ds["cookie/chrome_rieng"] = CookieChrome("_rieng", day_du, APP / "chrome_rieng")
     ma_tk = set()
     try:
         ma_tk = {t["id"] for t in json.loads((APP / "chrome_tk.json").read_text(encoding="utf-8")) if t.get("id")}

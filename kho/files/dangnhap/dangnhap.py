@@ -18,6 +18,7 @@ from pathlib import Path
 THU_MUC = Path(__file__).resolve().parent
 sys.path.insert(0, str(THU_MUC))
 import dongbo  # noqa: E402
+import ngan  # noqa: E402
 DU_LIEU = Path(os.environ.get("YTS_DN_DU_LIEU") or (THU_MUC / "data"))
 CONG = int(os.environ.get("YTS_DN_CONG") or 8776)
 LOI_DICH = {
@@ -117,7 +118,7 @@ def phien() -> dict:
         return doc_json(DU_LIEU / "session.json", {})
     except Loi as exc:
         if str(exc).startswith("Không kết nối"):
-            return p
+            return p  # mất mạng: cho dùng tạm bằng phiên cũ, có mạng sẽ gia hạn lại
         return {}
 
 
@@ -132,7 +133,7 @@ def dang_ky(email: str, mat_khau: str, ho_ten: str) -> dict:
             ghi_nhan(j["access_token"])
         except Loi:
             return {"ok": True, "vao_duoc": False, "thong_bao": "Đã tạo tài khoản. Đang chờ quản trị viên duyệt, duyệt xong anh/chị đăng nhập để vào dùng."}
-        return {"ok": True, "vao_duoc": True}
+        return {"ok": True, "vao_duoc": True, "cho_doi": vao_ngan(j)}
     return {"ok": True, "vao_duoc": False, "thong_bao": "Đã tạo tài khoản. Mở thư xác nhận trong hộp mail rồi quay lại đăng nhập."}
 
 
@@ -140,7 +141,7 @@ def dang_nhap(email: str, mat_khau: str) -> dict:
     j = goi("/auth/v1/token", "POST", {"email": email.strip().lower(), "password": mat_khau}, tham_so={"grant_type": "password"})
     luu_phien(j, dongbo.sinh_khoa(email, mat_khau))
     ghi_nhan(j["access_token"])
-    return {"ok": True}
+    return {"ok": True, "cho_doi": vao_ngan(j)}
 
 
 def jwt_uid(token: str) -> str:
@@ -155,6 +156,9 @@ def dong_bo(day_du: bool = False) -> dict:
         raise Loi("Chưa đăng nhập.")
     if not p.get("khoa"):
         raise Loi("Cần Đăng xuất rồi đăng nhập lại một lần để bật đồng bộ.")
+    c = ngan.chu()
+    if ngan.ke_hoach() or (c and c["uid"] != jwt_uid(p["access_token"])):
+        raise Loi("Đang chuyển dữ liệu tài khoản, mở lại app rồi đồng bộ.")
     ghi_nhan(p["access_token"])
     return dongbo.chay(goi, p["access_token"], jwt_uid(p["access_token"]), p["khoa"], DU_LIEU, day_du)
 
@@ -165,7 +169,21 @@ def vai_tro() -> str:
     return (r[0]["vai_tro"] if r else "user")
 
 
-def thoat() -> None:
+def may_chu_trong(token: str) -> bool:
+    try:
+        return not goi("/rest/v1/kho_dong_bo", "GET", token=token, tham_so={"select": "khoa", "limit": "1"})
+    except Loi:
+        return False
+
+
+def vao_ngan(j: dict) -> bool:
+    """Sau khi đăng nhập: mở đúng ngăn dữ liệu của tài khoản này trên máy. True = phải mở lại app."""
+    tk = j["access_token"]
+    return ngan.sau_dang_nhap(jwt_uid(tk), (j.get("user") or {}).get("email", ""), lambda: may_chu_trong(tk))
+
+
+def thoat() -> bool:
+    """Đăng xuất. True = phải mở lại app để cất ngăn dữ liệu của tài khoản này."""
     p = doc_json(DU_LIEU / "session.json", {})
     if p.get("access_token"):
         try:
@@ -176,6 +194,7 @@ def thoat() -> None:
         (DU_LIEU / "session.json").unlink()
     except OSError:
         pass
+    return ngan.sau_dang_xuat()
 
 
 class XuLy(BaseHTTPRequestHandler):
@@ -235,7 +254,7 @@ class XuLy(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "ds": nd})
             if duong == "/api/me":
                 p = phien()
-                return self._json({"ok": True, "dang_nhap": bool(p), "email": p.get("email", ""),
+                return self._json({"ok": True, "dang_nhap": bool(p), "email": p.get("email", ""), "cho_doi": bool(ngan.ke_hoach()),
                                    "may_chu": bool(cau_hinh()), "ma_may": ma_may()})
         except Loi as exc:
             return self._json({"ok": False, "loi": str(exc)})
@@ -269,8 +288,7 @@ class XuLy(BaseHTTPRequestHandler):
                 goi("/rest/v1/nguoi_dung", "PATCH", {"bi_khoa": bool(t.get("khoa"))}, token=p["access_token"], tham_so={"id": "eq." + str(t.get("id"))})
                 return self._json({"ok": True})
             if d == "/api/dang-xuat":
-                thoat()
-                return self._json({"ok": True})
+                return self._json({"ok": True, "cho_doi": thoat()})
         except (Loi, ValueError) as exc:
             return self._json({"ok": False, "loi": str(exc)})
         self._json({"ok": False, "loi": "Không có lệnh này."}, 404)
@@ -278,6 +296,12 @@ class XuLy(BaseHTTPRequestHandler):
 
 def main() -> int:
     DU_LIEU.mkdir(parents=True, exist_ok=True)
+    try:   # máy đã đăng nhập từ bản cũ (chưa có ngăn): dữ liệu đang có là của tài khoản đang đăng nhập
+        p = doc_json(DU_LIEU / "session.json", {})
+        if p.get("access_token") and not ngan.chu() and not ngan.ke_hoach():
+            ngan.dat_chu({"uid": jwt_uid(p["access_token"]), "email": p.get("email", "")})
+    except Exception:
+        pass
     try:
         may_chu = ThreadingHTTPServer(("127.0.0.1", CONG), XuLy)
     except OSError:
