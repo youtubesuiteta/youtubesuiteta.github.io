@@ -304,6 +304,8 @@ class XuLy(BaseHTTPRequestHandler):
                     raise Loi("Không thể tự khoá chính mình.")
                 goi("/rest/v1/nguoi_dung", "PATCH", {"bi_khoa": bool(t.get("khoa"))}, token=p["access_token"], tham_so={"id": "eq." + str(t.get("id"))})
                 return self._json({"ok": True})
+            if d == "/api/mo-lai":
+                return self._json({"ok": True, "cho_doi": ngan.mo_lai()})
             if d == "/api/dang-xuat":
                 return self._json({"ok": True, "cho_doi": thoat()})
         except (Loi, ValueError) as exc:

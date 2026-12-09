@@ -177,6 +177,22 @@ def sau_dang_nhap(uid: str, email: str, may_chu_trong) -> bool:
     return True
 
 
+def mo_lai() -> bool:
+    """Xin tắt mở lại app (không chuyển ngăn) để dữ liệu vừa kéo về hiện ra. Chặn lặp: tối đa 1 lần / 3 phút."""
+    tem = APP / "dangnhap" / "mo_lai_luc.txt"
+    try:
+        if time.time() - float(tem.read_text()) < 180:
+            return False
+    except Exception:
+        pass
+    if ke_hoach():
+        return False
+    tem.parent.mkdir(parents=True, exist_ok=True)
+    tem.write_text(str(time.time()))
+    _ghi(tep_ke_hoach(), {"buoc": [], "chu": chu(), "luc": time.strftime("%Y-%m-%d %H:%M:%S")})
+    return True
+
+
 def sau_dang_xuat(giu=None) -> bool:
     """Gọi khi đăng xuất. Trả True nếu phải tắt app để cất ngăn.
     giu = {"muse": [mã], "chrome": [mã]} danh sách trên máy chủ của tài khoản (để tách đồ của máy bị trộn vào)."""

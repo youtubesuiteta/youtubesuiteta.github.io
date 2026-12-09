@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.09.1630",
+ "phien_ban": "2026.12.09.1641",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -12524,8 +12524,8 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "5bd4674813a928a63df439485a561b29e828d1746b37f0e0d68d8851631e23d7",
-   "size": 1493365
+   "sha256": "5802ab3f39088c64599a0e295d292b0899652e7f19c202e09727e8b010acf01b",
+   "size": 1494111
   },
   "_internal/examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
@@ -12728,20 +12728,20 @@
    "size": 5976
   },
   "dangnhap/dangnhap.py": {
-   "sha256": "b13c3565862625c2274b6f5fde14c3d43c311493d17f129874778b7c831a01ff",
-   "size": 15623
+   "sha256": "0f931dcc098a0c545598587eeea69279002aab15a2af400906753006fe7d7051",
+   "size": 15734
   },
   "dangnhap/doi_ngan.py": {
-   "sha256": "6264411bf61076f91dacb172448d12936a336bb74a39cb1488cb98499464ece6",
-   "size": 3860
+   "sha256": "d946cc5b7a3313287ffb61cfa8ac50f819099179891e83d36f681c989f9ec952",
+   "size": 3999
   },
   "dangnhap/dongbo.py": {
    "sha256": "14caf92d3a29e961d870174b35448d5c6ce0755df44a5d1979b042914f35fd44",
    "size": 16211
   },
   "dangnhap/ngan.py": {
-   "sha256": "ceb6f16fa82dd5f1ffd6d5de1002ecd4700169a99040d4a3b99fb5ad4bb76f60",
-   "size": 9462
+   "sha256": "25343b303b1f58b19f049c36239dad80bd47eb5b13fd626372be9056d80e85e4",
+   "size": 10058
   },
   "dangnhap/quantri.html": {
    "sha256": "8e2f693e67dfb2e1c70288c9c17663e6fe8cb53f7723f6aff35740aeb40e8f62",

@@ -70,7 +70,8 @@ def main():
         log("app khong tat, huy chuyen ngan")
         return
     time.sleep(1.5)
-    tat_tien_trinh_giu_data()
+    if kh.get("buoc"):   # chỉ khi chuyển ngăn mới phải tắt Chrome riêng; mở lại để hiện dữ liệu thì không
+        tat_tien_trinh_giu_data()
     loi = None
     for lan in range(5):
         try:
