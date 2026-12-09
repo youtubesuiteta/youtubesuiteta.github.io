@@ -17,7 +17,8 @@ APP = Path(os.environ.get("YTS_APP_DATA") or r"D:\não\YoutubeSuite\data")
 MUC = ["muse_accounts.json", "muse_proxy.json", "chrome_tk.json", "chrome_tk_cai_dat.json",
        "generation_settings.json", "google_flow_api.json", "anh_dinh_kem.json", "anh_dinh_kem",
        "muse_profiles", "muse_profile", "meta_profile", "browser_profile", "google_flow_profile",
-       "chrome_tk", "chrome_rieng", "dangnhap/dongbo_trang_thai.json"]
+       "chrome_tk", "chrome_rieng", "dangnhap/dongbo_trang_thai.json",
+       "quy_trinh", "quy_trinh_da_xoa", "muse_anh_bat.txt", "vnc"]   # đặc quyền quản trị: cất theo tài khoản
 
 
 def kho():

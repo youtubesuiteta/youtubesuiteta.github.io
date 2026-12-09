@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>VNC</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#12131f;color:#d7dbef;font:13px "Segoe UI",sans-serif}
+.top{display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid #23253a;flex-wrap:wrap}
+.top h1{font-size:16px;margin:0 12px 0 0;color:#7dd3fc;letter-spacing:.5px}
+button{background:#1b1e33;color:#cfd5f5;border:1px solid #2d3152;border-radius:4px;padding:6px 11px;cursor:pointer;font:600 11px "Segoe UI";text-transform:uppercase}
+button:hover{border-color:#38bdf8;color:#fff}
+button.p{background:#0ea5e9;border-color:#0ea5e9;color:#06121c}
+button.d{border-color:#7f2a3a;color:#fb7185}
+button.g{border-color:#14532d;color:#4ade80}
+button.o{background:#7f1d2d;border-color:#be123c;color:#fecdd3}
+input,select,textarea{background:#171a2c;color:#e6e9ff;border:1px solid #2d3152;border-radius:4px;padding:7px 9px;font:13px "Segoe UI";width:100%}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#38bdf8}
+.top input,.top select{width:auto}
+.sp{flex:1}
+#ds{padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.h{display:flex;align-items:center;gap:12px;background:#181b2e;border:1px solid #23253a;border-radius:6px;padding:9px 12px}
+.h .q{font:700 11px monospace;background:#23253a;border-radius:3px;padding:2px 5px;color:#9aa3d6}
+.h .ten{font-weight:700;min-width:210px}
+.h .nhan{font-size:11px;color:#a3a7c8;background:#202338;border-radius:10px;padding:2px 8px;margin-right:4px}
+.h .ghi{color:#7e84a8;font-size:12px;min-width:120px}
+.h .mid{flex:1;font:11px monospace;color:#8a90b5;display:flex;flex-direction:column;gap:3px}
+.dang{color:#4ade80;border:1px solid #14532d;border-radius:4px;padding:1px 7px;font:700 10px "Segoe UI"}
+.h .nut{display:flex;gap:6px}
+.trong{color:#6b7194;padding:40px;text-align:center}
+.nen{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:9}
+.hop{background:#181b2e;border:1px solid #38bdf8;border-radius:8px;padding:18px 20px;width:520px;max-height:92vh;overflow:auto}
+.hop h2{margin:0 0 12px;font-size:15px;color:#7dd3fc;display:flex;justify-content:space-between}
+.hop label{display:block;margin:10px 0 4px;font-weight:700;font-size:12px}
+.hop small{color:#7e84a8;font-size:11px}
+.hang{display:flex;gap:8px}.hang>*{flex:1}
+.chan{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#tb{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0b2a3d;border:1px solid #38bdf8;border-radius:6px;padding:9px 16px;display:none;z-index:99}
+.xxx{cursor:pointer;color:#8a90b5}
+.nhomrow{display:flex;gap:6px;margin:6px 0}
+.ma2fa{font:700 28px monospace;letter-spacing:6px;color:#4ade80;text-align:center;margin:10px 0}
+</style></head><body>
+<div class="top">
+  <h1>VNC</h1>
+  <label style="display:flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" id="chonhet" style="width:auto" onchange="chonTatCa(this.checked)">Chọn tất cả</label>
+  <button class="p" onclick="moSua()">Tạo profile</button>
+  <button onclick="moNhom()">Nhóm</button>
+  <button onclick="sapXep()">Sắp xếp</button>
+  <button onclick="mo2fa()">2FA</button>
+  <button onclick="xuat()">Xuất dữ liệu</button>
+  <button onclick="document.getElementById('tepnhap').click()">Nhập dữ liệu</button>
+  <input type="file" id="tepnhap" accept=".json" style="display:none" onchange="nhap(this)">
+  <span class="sp"></span>
+  <select id="loc" onchange="ve()"></select>
+  <input id="tim" placeholder="Tìm…" oninput="ve()">
+</div>
+<div id="bulk" class="top" style="display:none;background:#161a2e">
+  <b id="bulkn"></b>
+  <button class="p" onclick="hangLoat('start')">Khởi động đã chọn</button>
+  <button class="d" onclick="hangLoat('stop')">Tắt đã chọn</button>
+  <select id="bulkgrp" onchange="chuyenNhom(this.value)"><option value="">Chuyển nhóm…</option></select>
+  <button class="o" onclick="hangLoat('del')">Xóa đã chọn</button>
+  <button onclick="chon.clear();ve()">Bỏ chọn</button>
+</div>
+<div id="ds"></div>
+
+<div class="nen" id="mSua"><div class="hop">
+  <h2><span id="tieude">Chỉnh sửa Profile</span><span class="xxx" onclick="dong('mSua')">✕</span></h2>
+  <label>Tên profile <small>(email tài khoản)</small></label><input id="f_name" placeholder="vd: ten@gmail.com">
+  <label>Nhóm</label><select id="f_group"></select>
+  <label>Tags <small>(cách nhau dấu phẩy)</small></label><input id="f_tags">
+  <label>Ghi chú <small>(tên kênh)</small></label><input id="f_note" placeholder="vd: Untamed Cam">
+  <label>Địa chỉ MAC</label><div id="f_mac" style="font:12px monospace;color:#9aa3d6">(tự tạo khi lưu)</div>
+  <label>Proxy <small>(host:cổng:user:mật khẩu)</small></label><textarea id="f_proxy" rows="2" onchange="dò()"></textarea>
+  <div class="hang" style="margin-top:8px">
+    <button class="g" onclick="dò()">Auto-detect location</button>
+    <button onclick="document.getElementById('f_proxy').value='';vungTrong()">Không dùng proxy</button>
+  </div>
+  <div id="f_vung" style="margin-top:8px;font-size:13px;min-height:22px"></div>
+  <details style="margin-top:12px"><summary style="cursor:pointer;color:#7e84a8;font-size:12px">Nâng cao (múi giờ, ngôn ngữ, GPS — tự điền khi dò vùng)</summary>
+  <div class="hang"><div><label>Múi giờ</label><input id="f_tz" placeholder="Europe/Berlin"></div>
+  <div><label>Quốc gia</label><input id="f_country" maxlength="2" placeholder="DE"></div></div>
+  <div class="hang"><div><label>Ngôn ngữ</label><input id="f_lang" placeholder="de-DE"></div>
+  <div><label>Accept-Language</label><input id="f_accept" placeholder="de-DE,de;q=0.9"></div></div>
+  <div class="hang"><div><label>Vĩ độ (GPS)</label><input id="f_lat"></div><div><label>Kinh độ (GPS)</label><input id="f_lon"></div></div>
+  <div class="hang"><div><label>Độ phân giải — rộng</label><input id="f_w" type="number"></div>
+  <div><label>cao</label><input id="f_h" type="number"></div></div>
+  </details>
+  <label>Trang mở đầu <small>(để trống = trang trắng)</small></label><input id="f_url" placeholder="https://…">
+  <div class="chan"><button onclick="dong('mSua')">Hủy</button><button class="p" onclick="luu()">Lưu</button></div>
+</div></div>
+
+<div class="nen" id="mNhom"><div class="hop">
+  <h2><span>Nhóm</span><span class="xxx" onclick="dong('mNhom')">✕</span></h2>
+  <div id="dsnhom"></div>
+  <div class="nhomrow"><input id="nhommoi" placeholder="Tên nhóm mới"><button class="p" onclick="themNhom()">Thêm</button></div>
+</div></div>
+
+<div class="nen" id="m2fa"><div class="hop">
+  <h2><span>2FA Generator</span><span class="xxx" onclick="dong('m2fa')">✕</span></h2>
+  <label>Khoá bí mật (secret key)</label><input id="khoa2fa" placeholder="JBSWY3DPEHPK3PXP" oninput="chay2fa()">
+  <div class="ma2fa" id="ma2fa">------</div><small id="con2fa"></small>
+</div></div>
+<div id="tb"></div>
+
+<script>
+let T={profiles:[],groups:[]},sua=null,thuTu=0,chon=new Set();
+const $=i=>document.getElementById(i);
+function co(cc,ten){cc=(cc||'').toLowerCase();if(!cc)return '';return `<img src="/flag/${cc}.png" alt="${cc.toUpperCase()}" title="${esc(ten||cc.toUpperCase())}" style="vertical-align:middle;border-radius:2px" onerror="this.outerHTML='<b>${cc.toUpperCase()}</b>'">`}
+async function api(d,b){const r=await fetch(d,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()}
+function tb(c,ms){const e=$('tb');e.textContent=c;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms||3500)}
+function dong(i){$(i).style.display='none'}
+function mo(i){$(i).style.display='flex'}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function tai(){const r=await api('/api/state');if(!r.ok){tb(r.loi||'Lỗi');return}T=r;
+  const l=$('loc'),cu=l.value;l.innerHTML='<option value="">Tất cả nhóm</option>'+T.groups.map(g=>`<option>${esc(g)}</option>`).join('');l.value=cu;ve()}
+function hienTai(){
+  let ds=T.profiles.slice(),g=$('loc').value,q=$('tim').value.toLowerCase();
+  if(g)ds=ds.filter(p=>p.group===g);
+  if(q)ds=ds.filter(p=>(p.name+p.note+p.proxy+(p.tags||[]).join(' ')).toLowerCase().includes(q));
+  return ds}
+function vungTrong(p){const px=$('f_proxy').value.trim();
+  $('f_vung').innerHTML=px?(p&&p.country?co(p.country)+' <b>'+esc(p.country)+'</b>':''):'🖥️ <b>Mạng máy tính</b> <small>(không qua proxy)</small>'}
+function ve(){
+  let ds=hienTai();
+  ds.sort([(a,b)=>0,(a,b)=>a.name.localeCompare(b.name),(a,b)=>(b.last_run||'').localeCompare(a.last_run||''),(a,b)=>(a.group||'').localeCompare(b.group||'')][thuTu]);
+  $('ds').innerHTML=ds.length?ds.map(p=>{const px=(p.proxy||'').split(':').slice(0,2).join(':');
+    return `<div class="h"><input type="checkbox" style="width:auto" ${chon.has(p.id)?'checked':''} onchange="chonMot('${p.id}',this.checked)">
+    <div class="ten">${esc(p.name)}${p.running?' <span class="dang">ĐANG CHẠY</span>':''}</div>
+    <div>${p.group?`<span class="nhan">${esc(p.group)}</span>`:''}${(p.tags||[]).map(t=>`<span class="nhan">${esc(t)}</span>`).join('')}</div>
+    <div class="ghi">${esc(p.note)}</div>
+    <div class="mid"><span>${p.proxy?`<b style="color:#7dd3fc">PROXY</b> ${p.country?co(p.country):''} ${esc(px)}`:'<b style="color:#a3a7c8">Mạng máy tính</b>'}</span><span>${esc(p.mac||'')} <a style="cursor:pointer;color:#38bdf8" title="Chép MAC" onclick="navigator.clipboard.writeText('${esc(p.mac||'')}');tb('Đã chép MAC')">⧉</a> · ${esc(p.tz||'')}</span></div>
+    <div class="mid" style="flex:0 0 100px">${p.width}x${p.height}</div>
+    <div class="nut">${p.running?`<button class="d" onclick="dung('${p.id}')">Tắt</button>`:`<button class="p" onclick="chayP('${p.id}')">Khởi động</button>`}
+    <button class="g" title="Kiểm proxy" onclick="kiemProxy('${p.id}')">✓</button><button onclick="moSua('${p.id}')">Sửa</button><button onclick="thuMuc('${p.id}')">📁</button>
+    <button class="o" onclick="xoa('${p.id}')">Xóa</button></div></div>`}).join(''):'<div class="trong">Chưa có profile nào. Bấm “Tạo profile”.</div>';capNhatChon()}
+function capNhatChon(){const n=chon.size;$('bulk').style.display=n?'flex':'none';$('bulkn').textContent='Đã chọn '+n;
+  $('bulkgrp').innerHTML='<option value="">Chuyển nhóm…</option><option value="__none">(không nhóm)</option>'+T.groups.map(g=>`<option>${esc(g)}</option>`).join('')}
+function chonMot(id,v){v?chon.add(id):chon.delete(id);capNhatChon()}
+function chonTatCa(v){chon.clear();if(v)hienTai().forEach(p=>chon.add(p.id));ve()}
+async function hangLoat(h){const ds=[...chon];if(!ds.length)return;
+  if(h==='del'){if(!confirm('Xoá '+ds.length+' profile đã chọn (cả dữ liệu đăng nhập)?'))return}
+  for(const id of ds){if(h==='start'){const p=T.profiles.find(x=>x.id===id);if(p&&!p.running)await api('/api/start',{id})}
+    else if(h==='stop')await api('/api/stop',{id});else await api('/api/delete',{id,du_lieu:true})}
+  if(h==='del')chon.clear();setTimeout(tai,800)}
+async function chuyenNhom(g){if(!g)return;const v=g==='__none'?'':g;
+  for(const id of chon){const p=T.profiles.find(x=>x.id===id);await api('/api/save',Object.assign({},p,{group:v}))}
+  $('bulkgrp').value='';await tai();tb('Đã chuyển nhóm.')}
+async function kiemProxy(id){const p=T.profiles.find(x=>x.id===id);tb('Đang kiểm proxy…',20000);
+  const r=await api('/api/detect',{proxy:p.proxy});if(!r.ok){tb('✗ '+r.loi,6000);return}
+  const v=r.vung;tb(`✓ ${p.proxy?'Proxy':'Không proxy'}: IP ${v.ip} · ${v.ten_nuoc} · ${v.city}`+(p.country&&p.country!==v.country?` — LỆCH với profile (${p.country})`:''),7000)}
+function sapXep(){thuTu=(thuTu+1)%4;ve();tb(['Thứ tự tạo','Theo tên A–Z','Mới chạy trước','Theo nhóm'][thuTu])}
+function moSua(id){sua=id||null;const p=id?T.profiles.find(x=>x.id===id):{width:1280,height:800,tags:[]};
+  $('tieude').textContent=id?'Chỉnh sửa Profile':'Tạo Profile';
+  $('f_group').innerHTML='<option value="">(không nhóm)</option>'+T.groups.map(g=>`<option>${esc(g)}</option>`).join('');
+  $('f_name').value=p.name||'';$('f_group').value=p.group||'';$('f_tags').value=(p.tags||[]).join(', ');$('f_note').value=p.note||'';
+  $('f_mac').textContent=p.mac||'(tự tạo khi lưu)';$('f_proxy').value=p.proxy||'';$('f_tz').value=p.tz||'';$('f_country').value=p.country||'';
+  $('f_lang').value=p.lang||'';$('f_accept').value=p.accept||'';$('f_lat').value=p.lat??'';$('f_lon').value=p.lon??'';
+  $('f_w').value=p.width;$('f_h').value=p.height;$('f_url').value=p.start_url||'';vungTrong(p);mo('mSua')}
+async function dò(){if(!$('f_proxy').value.trim()){vungTrong();return}$('f_vung').textContent='Đang dò vùng…';
+  const r=await api('/api/detect',{proxy:$('f_proxy').value});
+  if(!r.ok){$('f_vung').textContent='';tb('✗ '+r.loi,6000);return}
+  const v=r.vung;$('f_tz').value=v.tz||'';$('f_country').value=v.country||'';$('f_lang').value=v.lang||'';$('f_accept').value=v.accept||'';
+  $('f_lat').value=v.lat??'';$('f_lon').value=v.lon??'';
+  $('f_vung').innerHTML=co(v.country,v.ten_nuoc)+' <b>'+esc(v.ten_nuoc)+'</b> <small>· '+esc(v.city)+' · IP '+esc(v.ip)+'</small>'}
+async function luu(){
+  const b={id:sua,name:$('f_name').value,group:$('f_group').value,tags:$('f_tags').value.split(',').map(s=>s.trim()).filter(Boolean),
+   note:$('f_note').value,proxy:$('f_proxy').value,tz:$('f_tz').value,country:$('f_country').value,lang:$('f_lang').value,
+   accept:$('f_accept').value,lat:$('f_lat').value,lon:$('f_lon').value,width:$('f_w').value,height:$('f_h').value,start_url:$('f_url').value};
+  const r=await api('/api/save',b);if(!r.ok){tb(r.loi);return}dong('mSua');await tai();tb('Đã lưu.')}
+async function chayP(id){const r=await api('/api/start',{id});if(!r.ok)tb(r.loi);else tb('Đang mở…');setTimeout(tai,800)}
+async function dung(id){await api('/api/stop',{id});tai()}
+async function xoa(id){const p=T.profiles.find(x=>x.id===id);if(!confirm('Xoá profile “'+p.name+'”?'))return;
+  const du=confirm('Xoá luôn dữ liệu trình duyệt (đăng nhập, cookie) của profile này?\nOK = xoá hết · Hủy = giữ dữ liệu');
+  await api('/api/delete',{id,du_lieu:du});tai()}
+function thuMuc(id){api('/api/open_dir',{id})}
+function moNhom(){const e=$('dsnhom');e.innerHTML=T.groups.map((g,i)=>`<div class="nhomrow"><input value="${esc(g)}" onchange="doiNhom(${i},this.value)"><button class="o" onclick="xoaNhom(${i})">Xóa</button></div>`).join('')||'<small>Chưa có nhóm.</small>';mo('mNhom')}
+async function themNhom(){const t=$('nhommoi').value.trim();if(!t)return;await api('/api/group',{hanh:'them',ten:t});$('nhommoi').value='';await tai();moNhom()}
+async function doiNhom(i,m){await api('/api/group',{hanh:'doi',ten:T.groups[i],moi:m});await tai();moNhom()}
+async function xoaNhom(i){await api('/api/group',{hanh:'xoa',ten:T.groups[i]});await tai();moNhom()}
+async function xuat(){const d=await api('/api/export');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.download='vnc-profiles.json';a.click()}
+function nhap(e){const f=e.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const j=JSON.parse(r.result);const k=await api('/api/import',j);tb(k.ok?`Đã nhập ${k.so} profile.`:k.loi);tai()}catch(x){tb('File không đúng dạng.')}};r.readAsText(f);e.value=''}
+let t2=null;function mo2fa(){mo('m2fa');clearInterval(t2);t2=setInterval(()=>{if($('m2fa').style.display==='flex')chay2fa();else clearInterval(t2)},1000)}
+async function chay2fa(){const k=$('khoa2fa').value.trim();if(!k){$('ma2fa').textContent='------';$('con2fa').textContent='';return}
+  const r=await api('/api/totp',{khoa:k});if(r.ok){$('ma2fa').textContent=r.ma;$('con2fa').textContent='Còn '+r.con_lai+' giây'}else{$('ma2fa').textContent='------';$('con2fa').textContent=r.loi}}
+tai();setInterval(()=>{if(!document.querySelector('.nen[style*="flex"]'))tai()},4000);
+</script></body></html>

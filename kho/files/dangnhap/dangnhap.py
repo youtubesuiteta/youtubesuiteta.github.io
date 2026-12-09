@@ -165,8 +165,17 @@ def dong_bo(day_du: bool = False) -> dict:
 
 def vai_tro() -> str:
     p = phien()
-    r = goi("/rest/v1/nguoi_dung", "GET", token=p["access_token"], tham_so={"select": "vai_tro", "id": "eq." + jwt_uid(p["access_token"])})
-    return (r[0]["vai_tro"] if r else "user")
+    try:
+        r = goi("/rest/v1/nguoi_dung", "GET", token=p["access_token"], tham_so={"select": "vai_tro", "id": "eq." + jwt_uid(p["access_token"])})
+    except Loi as exc:
+        if str(exc).startswith("Không kết nối") and p.get("vai_tro"):
+            return p["vai_tro"]   # mất mạng: dùng vai trò đã biết
+        raise
+    v = r[0]["vai_tro"] if r else "user"
+    if p.get("vai_tro") != v:
+        p["vai_tro"] = v
+        ghi_json(DU_LIEU / "session.json", p)
+    return v
 
 
 def may_chu_trong(token: str) -> bool:

@@ -49,8 +49,10 @@ def tat_tien_trinh_giu_data():
         c = cmd.lower()
         if ten == "chrome.exe" and "--type=" not in c and ("--user-data-dir=" + goc) in c.replace('"', ""):
             giet.append(int(pid))
-        elif ten.startswith("python") and "chatgpt_tu_dong.py" in c and str(APP_DIR).lower() in c:
-            giet.append(int(pid))
+        elif ten.startswith("python") and ("chatgpt_tu_dong.py" in c or "quy_trinh.py" in c or "vnc.py" in c)                 and (str(APP_DIR).lower() in c or "vnc-rieng" in c):
+            giet.append(int(pid))   # máy chủ công cụ của tài khoản cũ (ChatGPT, Quy trình, VNC)
+        elif ten == "chrome.exe" and "--type=" not in c and "vnc-rieng" in c.replace('"', ""):
+            giet.append(int(pid))   # Chrome hồ sơ VNC trên máy anh
     for pid in giet:
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=KHONG_CUA_SO)
     log("da tat %d tien trinh giu du lieu" % len(giet))

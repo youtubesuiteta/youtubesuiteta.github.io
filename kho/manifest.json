@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.09.1641",
+ "phien_ban": "2026.12.09.1658",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -12524,8 +12524,8 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "5802ab3f39088c64599a0e295d292b0899652e7f19c202e09727e8b010acf01b",
-   "size": 1494111
+   "sha256": "a3ff0868d451084b5a5a15cd5338b2cc56eaa80dfb4b512a4d3ace69a0a8e9d6",
+   "size": 1528960
   },
   "_internal/examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
@@ -12687,6 +12687,10 @@
    "sha256": "330d7a17d576652b40307872b9185aa9efbdb74bc5fcdc43f749970c7d50dbda",
    "size": 29895
   },
+  "chatgpt-tu-dong/_yts_muse_anh.py": {
+   "sha256": "1999ce82a1e1447fd5dddd0f5c4294427a45c8edcac23ed7e26383a41a63bfbf",
+   "size": 6058
+  },
   "chatgpt-tu-dong/_yts_muse_proxy.py": {
    "sha256": "8ca5f973b4f4e739f607d6d03f5b4dd3222f34d83bdcf5af6649fdc3f6f8af22",
    "size": 1901
@@ -12698,6 +12702,10 @@
   "chatgpt-tu-dong/_yts_muse_song_song.py": {
    "sha256": "ccbdc745f23c9f8e68f90caaddbd973015223160bb81e9696ef9a620483cc14d",
    "size": 24963
+  },
+  "chatgpt-tu-dong/_yts_quy_trinh.py": {
+   "sha256": "7e0db5ce3e98c3cbeee287bff70750c7a3ec1acc024484c5a6ad2345897970ac",
+   "size": 5031
   },
   "chatgpt-tu-dong/_yts_tu_cap_nhat.py": {
    "sha256": "cf500b7e8867f1f4a35402d41cf28ed3c3481a0b1db6ecde36725394504910f4",
@@ -12715,6 +12723,14 @@
    "sha256": "e06f55d268b8055280f27e019180b6d2fefbd81f68f90d92995b1ff0596844cc",
    "size": 2678
   },
+  "chatgpt-tu-dong/quy_trinh.html": {
+   "sha256": "a23a7a6dc338d8c4af81d2839c820e757489844e69b9c0d550dccaab07b966b6",
+   "size": 55645
+  },
+  "chatgpt-tu-dong/quy_trinh.py": {
+   "sha256": "da6da0baec0f78b93f2198263049cb983504979a57a33844622b5f5fa1e7e3c7",
+   "size": 35589
+  },
   "chatgpt-tu-dong/trang.html": {
    "sha256": "0191f220e2c6e37abe56942af9c13afbf93b4971846723eecf02ae0a50a5d9ac",
    "size": 11412
@@ -12728,20 +12744,20 @@
    "size": 5976
   },
   "dangnhap/dangnhap.py": {
-   "sha256": "0f931dcc098a0c545598587eeea69279002aab15a2af400906753006fe7d7051",
-   "size": 15734
+   "sha256": "df9c28a1b9ee01ed0f7bd9f1b45c1faf269539c83765b8b1e91e005d9b88330f",
+   "size": 16054
   },
   "dangnhap/doi_ngan.py": {
-   "sha256": "d946cc5b7a3313287ffb61cfa8ac50f819099179891e83d36f681c989f9ec952",
-   "size": 3999
+   "sha256": "6c0ab8dd48a9edc4c7c9dfce5bf00eb124125b1aff0c7e0b7b159bb12f3b9593",
+   "size": 4325
   },
   "dangnhap/dongbo.py": {
    "sha256": "14caf92d3a29e961d870174b35448d5c6ce0755df44a5d1979b042914f35fd44",
    "size": 16211
   },
   "dangnhap/ngan.py": {
-   "sha256": "25343b303b1f58b19f049c36239dad80bd47eb5b13fd626372be9056d80e85e4",
-   "size": 10058
+   "sha256": "f53ea46f506d9efff4b78980647738034b2af000a595ede8cb39dbf821b4736e",
+   "size": 10183
   },
   "dangnhap/quantri.html": {
    "sha256": "8e2f693e67dfb2e1c70288c9c17663e6fe8cb53f7723f6aff35740aeb40e8f62",
@@ -15486,6 +15502,14 @@
   "python/vcruntime140_1.dll": {
    "sha256": "6a99bc0128e0c7d6cbbf615fcc26909565e17d4ca3451b97f8987f9c6acbc6c8",
    "size": 49776
+  },
+  "vnc/vnc.html": {
+   "sha256": "7e3c764c9a3c894f00e2d537968ae757590cee29bed2975e421136caa5328e42",
+   "size": 16353
+  },
+  "vnc/vnc.py": {
+   "sha256": "fa401225e481f3bb088c8b04b6f5c2b7c5f0936d1652fb809a0f5ca390375e6d",
+   "size": 25363
   }
  }
 }
