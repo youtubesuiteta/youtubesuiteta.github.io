@@ -654,6 +654,6 @@ if getattr(sys, "frozen", False):
     except Exception:
         pass
     try:
-        import _yts_muse_song_song  # noqa: F401 — Muse chạy song song nhiều tài khoản (03/12/2026)
+        import _yts_muse_song_song # noqa: F401 — Muse chạy song song nhiều tài khoản (03/12/2026)
     except Exception as _loi:
         _log("nap muse song song loi: %r" % (_loi,))

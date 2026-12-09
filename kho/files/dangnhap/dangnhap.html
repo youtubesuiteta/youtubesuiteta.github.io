@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Đăng nhập — Youtube Suite AI</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 50% -10%,#1a1d3a 0,#0b0c18 60%);color:#d7dbef;font:14px "Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center}
+.the{width:440px;max-width:92vw;background:#14172b;border:1px solid #262a48;border-radius:16px;padding:34px 34px 26px;box-shadow:0 20px 60px #000a}
+.logo{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.logo .o{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#ef4444,#b91c1c);display:flex;align-items:center;justify-content:center;font-size:22px;color:#fff}
+.logo b{font-size:20px;color:#fff;letter-spacing:.3px}
+.logo b span{color:#a78bfa}
+.sub{font-size:10.5px;color:#8a90b5;letter-spacing:1.4px;font-weight:700;margin:0 0 22px 56px;text-transform:uppercase}
+h2{margin:0 0 4px;font-size:22px;color:#fff}
+.chuyen{color:#8a90b5;margin-bottom:22px}
+.chuyen a{color:#7c9cff;font-weight:700;cursor:pointer;text-decoration:none}
+label{display:block;font-weight:700;font-size:12px;margin:14px 0 6px;color:#aab1d4}
+.o2{position:relative}
+input{width:100%;background:#0d0f1d;border:1px solid #2a2e52;border-radius:10px;padding:13px 14px;color:#eef;font:14px "Segoe UI";outline:none}
+input:focus{border-color:#7c9cff;box-shadow:0 0 0 3px #7c9cff22}
+.mat{position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:#7e84a8;user-select:none}
+.quen{text-align:right;margin:10px 0 18px;font-size:12px}
+.quen a{color:#8a90b5;cursor:pointer}
+button.chinh{width:100%;border:0;border-radius:10px;padding:14px;font:700 13px "Segoe UI";letter-spacing:.6px;text-transform:uppercase;color:#fff;cursor:pointer;background:linear-gradient(90deg,#7c3aed,#4f46e5)}
+button.chinh:disabled{opacity:.55;cursor:wait}
+.thongbao{min-height:20px;margin-top:14px;font-size:13px;text-align:center}
+.thongbao.l{color:#fb7185}.thongbao.t{color:#4ade80}
+.dk{margin-top:16px;text-align:center;font-size:11.5px;color:#6b7194}
+.dk a{color:#7c9cff}
+.chuacau{background:#2a1a1a;border:1px solid #7f2a3a;color:#fca5a5;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:12.5px;display:none}
+.an{display:none}
+</style></head><body>
+<div class="the">
+  <div class="logo"><div class="o">▶</div><b>Youtube <span>Suite AI</span></b></div>
+  <div class="sub">Công cụ sản xuất nội dung YouTube</div>
+  <div class="chuacau" id="chuacau">Hệ thống tài khoản chưa được cấu hình. Báo quản trị viên.</div>
+
+  <div id="vDN">
+    <h2>Đăng nhập</h2>
+    <div class="chuyen">Người dùng mới? <a onclick="doi('dk')">Tạo tài khoản</a></div>
+    <label>Email</label><input id="dn_email" type="email" placeholder="Email" autocomplete="username">
+    <label>Mật khẩu</label><div class="o2"><input id="dn_mk" type="password" placeholder="Mật khẩu" autocomplete="current-password" onkeydown="if(event.key==='Enter')dangNhap()"><span class="mat" onclick="hien('dn_mk')">👁</span></div>
+    <div class="quen"><a onclick="quen()">Quên mật khẩu?</a></div>
+    <button class="chinh" id="bDN" onclick="dangNhap()">Đăng nhập</button>
+  </div>
+
+  <div id="vDK" class="an">
+    <h2>Tạo tài khoản</h2>
+    <div class="chuyen">Đã có tài khoản? <a onclick="doi('dn')">Đăng nhập</a></div>
+    <label>Họ tên</label><input id="dk_ten" placeholder="Họ và tên" autocomplete="name">
+    <label>Email</label><input id="dk_email" type="email" placeholder="Email" autocomplete="username">
+    <label>Mật khẩu <span style="font-weight:400;color:#6b7194">(từ 8 ký tự)</span></label><div class="o2"><input id="dk_mk" type="password" placeholder="Mật khẩu" autocomplete="new-password"><span class="mat" onclick="hien('dk_mk')">👁</span></div>
+    <label>Nhập lại mật khẩu</label><input id="dk_mk2" type="password" placeholder="Nhập lại mật khẩu" autocomplete="new-password" onkeydown="if(event.key==='Enter')dangKy()">
+    <div style="height:18px"></div>
+    <button class="chinh" id="bDK" onclick="dangKy()">Tạo tài khoản</button>
+  </div>
+
+  <div class="thongbao" id="tb"></div>
+  <div class="dk">Bằng cách đăng nhập, bạn đồng ý với <a>Điều khoản sử dụng</a></div>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+async function api(d,b){const r=await fetch(d,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()}
+function tb(c,k){const e=$('tb');e.textContent=c||'';e.className='thongbao '+(k||'')}
+function hien(i){const e=$(i);e.type=e.type==='password'?'text':'password'}
+function doi(v){$('vDN').classList.toggle('an',v!=='dn');$('vDK').classList.toggle('an',v!=='dk');tb('')}
+async function dangNhap(){tb('');const b=$('bDN');b.disabled=true;
+  const r=await api('/api/dang-nhap',{email:$('dn_email').value,mat_khau:$('dn_mk').value});b.disabled=false;
+  if(r.ok){tb('Đăng nhập thành công…','t');vao()}else tb(r.loi,'l')}
+async function dangKy(){tb('');
+  if($('dk_mk').value!==$('dk_mk2').value){tb('Hai mật khẩu không giống nhau.','l');return}
+  const b=$('bDK');b.disabled=true;
+  const r=await api('/api/dang-ky',{ho_ten:$('dk_ten').value,email:$('dk_email').value,mat_khau:$('dk_mk').value});b.disabled=false;
+  if(!r.ok){tb(r.loi,'l');return}
+  if(r.vao_duoc){tb('Tạo tài khoản thành công…','t');vao()}else{tb(r.thong_bao,'t');doi('dn');$('dn_email').value=$('dk_email').value}}
+async function quen(){const e=$('dn_email').value.trim();if(!e){tb('Nhập email của bạn trước.','l');return}
+  const r=await api('/api/quen',{email:e});tb(r.ok?r.thong_bao:r.loi,r.ok?'t':'l')}
+function vao(){setTimeout(()=>{location.href='/vao'},600)}
+(async()=>{const m=await api('/api/me');if(!m.may_chu)$('chuacau').style.display='block';if(m.dang_nhap)vao()})();
+</script></body></html>

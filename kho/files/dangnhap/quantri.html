@@ -1,0 +1,23 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Quản trị tài khoản</title>
+<style>body{margin:0;background:#0b0c18;color:#dfe3ff;font:14px 'Segoe UI',sans-serif;padding:22px}h1{font-size:20px;margin:0 0 14px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #23264a;vertical-align:top}th{color:#8e95c9;font-weight:600}
+.b{background:#1b1d33;color:#c7cbe8;border:1px solid #3a3f6b;border-radius:6px;padding:4px 12px;cursor:pointer}.b:hover{background:#2a2e55}
+.k{color:#ff7b7b}.a{color:#7bd88f}.m{color:#8e95c9;font-size:12px}</style>
+<h1>Quản trị tài khoản <button class="b" onclick="tai()">Làm mới</button></h1><div id="th" class="m" style="margin:0 0 12px;font-size:13px"></div><div id="t">Đang tải…</div>
+<script>
+const $=id=>document.getElementById(id);
+async function api(d,b){const r=await fetch(d,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()}
+const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ng=s=>s?new Date(s).toLocaleString('vi-VN'):'—';
+async function tai(){const r=await api('/api/qt/ds');if(!r.ok){$('t').textContent=r.loi||'Lỗi';return}
+ const nay=new Date().toDateString(),b7=Date.now()-7*864e5,dm=r.ds.flatMap(u=>u.may);
+ $('th').innerHTML=`Tổng <b>${r.ds.length}</b> tài khoản · chờ duyệt <b>${r.ds.filter(u=>!u.da_duyet).length}</b> · mở app hôm nay <b>${r.ds.filter(u=>u.lan_cuoi&&new Date(u.lan_cuoi).toDateString()===nay).length}</b> · hoạt động 7 ngày <b>${r.ds.filter(u=>u.lan_cuoi&&new Date(u.lan_cuoi)>b7).length}</b> · tổng máy <b>${dm.length}</b>`;
+ $('t').innerHTML='<table><tr><th>Email</th><th>Vai trò</th><th>Đăng ký</th><th>Lần cuối</th><th>Máy</th><th>Trạng thái</th><th></th></tr>'+r.ds.map(u=>
+ `<tr><td>${e(u.email)}<div class="m">${e(u.ho_ten)}</div></td><td>${e(u.vai_tro)}</td><td>${ng(u.tao_luc)}</td><td>${ng(u.lan_cuoi)}</td>
+ <td>${u.may.length}<div class="m">${u.may.map(m=>e(m.ten_may)+' ('+ng(m.lan_cuoi)+')').join('<br>')}</div></td>
+ <td class="${(u.bi_khoa||!u.da_duyet)?'k':'a'}">${!u.da_duyet?'Chờ duyệt':(u.bi_khoa?'Đã khoá':'Hoạt động')}</td>
+ <td>${u.vai_tro==='admin'?'':(!u.da_duyet?`<button class="b" onclick="duyet('${u.id}')">Duyệt</button>`:`<button class="b" onclick="khoa('${u.id}',${!u.bi_khoa})">${u.bi_khoa?'Mở khoá':'Khoá'}</button>`)}</td></tr>`).join('')+'</table>'}
+async function duyet(id){const r=await api('/api/qt/duyet',{id});if(!r.ok)alert(r.loi);tai()}
+async function khoa(id,k){if(k&&!confirm('Khoá tài khoản này? Họ sẽ bị chặn khi mở app.'))return;const r=await api('/api/qt/khoa',{id,khoa:k});if(!r.ok)alert(r.loi);tai()}
+tai();
+</script></html>
