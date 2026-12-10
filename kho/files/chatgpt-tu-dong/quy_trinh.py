@@ -50,17 +50,38 @@ def thu_muc_bang(ten: str) -> Path:
 
 
 def doc_json(tep: Path, mac_dinh):
-    try:
-        return json.loads(tep.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return mac_dinh
+    for lan in range(6):
+        try:
+            return json.loads(tep.read_text(encoding="utf-8"))
+        except PermissionError:   # Windows: tệp đang được ghi đè đúng lúc này, thử lại ngay
+            time.sleep(0.05)
+        except (OSError, ValueError):
+            return mac_dinh
+    return mac_dinh
 
 
 def ghi_json(tep: Path, du_lieu) -> None:
+    """Ghi qua tệp tạm rồi đổi tên. Trên Windows, đổi tên bị từ chối (WinError 5) nếu đúng lúc đó
+    trang đang đọc tệp đích: thử lại vài lần thay vì báo lỗi oan cho ô (sửa 10/12/2026)."""
     tep.parent.mkdir(parents=True, exist_ok=True)
-    tam = tep.with_suffix(".tam")
+    tam = tep.with_name("%s.%d.tam" % (tep.stem, threading.get_ident()))
     tam.write_text(json.dumps(du_lieu, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tam, tep)
+    for lan in range(40):
+        try:
+            os.replace(tam, tep)
+            return
+        except PermissionError:
+            if lan == 39:
+                raise
+            time.sleep(0.05)
+
+
+def sua_luc(tep: Path) -> str:
+    """Dấu phiên bản của bang.json: trang dùng để biết bảng vừa bị sửa từ nơi khác."""
+    try:
+        return str(tep.stat().st_mtime_ns)
+    except OSError:
+        return ""
 
 
 def ds_bang() -> list:
@@ -74,9 +95,6 @@ def ket_qua(ten: str) -> dict:
     return doc_json(thu_muc_bang(ten) / "ket_qua.json", {})
 
 
-_khoa_xem = threading.Lock()  # mỗi lúc chỉ làm một bản xem trước
-
-
 def dat_ket_qua(ten: str, ma: str, **truong) -> None:
     with _khoa:
         tm = thu_muc_bang(ten)
@@ -85,6 +103,115 @@ def dat_ket_qua(ten: str, ma: str, **truong) -> None:
         o.update(truong)
         kq[ma] = o
         ghi_json(tm / "ket_qua.json", kq)
+    if truong.get("tep") and Path(truong["tep"]).suffix.lower() in DUOI_PHIM:
+        lam_san_ban_xem(tm / "tep" / truong["tep"])
+
+
+# --------------------------------------------------------------------------- bản xem trước (ảnh bìa + WebM)
+# Trang chỉ hiện ẢNH BÌA của clip; bấm phát mới tải video. Trước 10/12 mỗi clip là một khung video
+# (thư viện + ô = 2 khung): quá ~75 khung là khung web chặn, và clip chưa có bản WebM thì trang chờ
+# máy chủ chuyển mã từng cái, giữ hết 6 đường kết nối nên bấm gì cũng đứng.
+DUOI_PHIM = (".mp4", ".mov", ".webm")
+_khoa_tep = {}
+_cho_lam = []
+_co_viec = threading.Event()
+
+
+def _ffmpeg_exe() -> str:
+    f = APP_DIR / "bin" / "ffmpeg.exe"
+    return str(f) if f.is_file() else "ffmpeg"
+
+
+def _khoa_cua(dich: Path):
+    with _khoa:
+        return _khoa_tep.setdefault(str(dich), threading.Lock())
+
+
+def anh_bia(tep: Path) -> Path:
+    """Một khung hình JPG của clip (lưu ở tep/xem/), làm trong chưa tới một giây."""
+    dich = tep.parent / "xem" / (tep.stem + ".jpg")
+    with _khoa_cua(dich):
+        if not dich.is_file():
+            dich.parent.mkdir(exist_ok=True)
+            tam = dich.with_name(dich.stem + ".tam.jpg")
+            for giay in ("1", "0"):
+                try:
+                    May._ffmpeg([_ffmpeg_exe(), "-y", "-v", "error", "-ss", giay, "-i", str(tep), "-frames:v", "1",
+                                 "-vf", "scale=480:-2", "-q:v", "5", str(tam)])
+                except Loi:
+                    if giay == "0":
+                        raise
+                if tam.is_file() and tam.stat().st_size:
+                    break
+            os.replace(tam, dich)
+    return dich
+
+
+def ban_xem(tep: Path) -> Path:
+    """Khung web trong app không phát được MP4/H.264: làm bản xem WebM (một lần, lưu ở tep/xem/)."""
+    dich = tep.parent / "xem" / (tep.stem + ".webm")
+    with _khoa_cua(dich):
+        if not dich.is_file():
+            dich.parent.mkdir(exist_ok=True)
+            tam = dich.with_name(dich.stem + ".tam.webm")
+            May._ffmpeg([_ffmpeg_exe(), "-y", "-v", "error", "-i", str(tep),
+                         "-vf", "scale='min(960,iw)':-2", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "4",
+                         "-b:v", "1500k", "-c:a", "libopus", "-b:a", "128k", str(tam)])
+            os.replace(tam, dich)
+    return dich
+
+
+def lam_san_ban_xem(tep: Path) -> None:
+    """Xếp clip vào hàng làm sẵn ảnh bìa + WebM ở nền, để lúc anh bấm xem là có ngay."""
+    with _khoa:
+        if tep not in _cho_lam:
+            _cho_lam.append(tep)
+    _co_viec.set()
+
+
+def _tho_ban_xem() -> None:
+    try:
+        for bang in ds_bang():
+            for tep in sorted((GOC / bang / "tep").glob("*")):
+                if tep.suffix.lower() in DUOI_PHIM:
+                    lam_san_ban_xem(tep)
+    except OSError:
+        pass
+    while True:
+        _co_viec.wait()
+        with _khoa:
+            tep = _cho_lam.pop(0) if _cho_lam else None
+            if tep is None:
+                _co_viec.clear()
+        if tep is None:
+            continue
+        try:
+            if tep.is_file():
+                anh_bia(tep)
+                if tep.suffix.lower() != ".webm":
+                    ban_xem(tep)
+        except Exception:  # noqa: BLE001 — clip hỏng thì bỏ qua, không được làm chết thợ
+            pass
+
+
+CON_DO = ("xong", "lỗi", "đã dừng")
+
+
+def don_trang_thai_treo() -> None:
+    """Máy chủ vừa bật: ô nào còn ghi "chờ Muse", "đang vẽ"… là của lượt chạy đã mất, đánh dấu lại
+    để trang không báo đang chờ mãi một việc không còn ai làm."""
+    for ten in ds_bang():
+        try:
+            with _khoa:
+                kq = ket_qua(ten)
+                treo = [o for o in kq.values() if o.get("trang_thai") and o["trang_thai"] not in CON_DO]
+                for o in treo:
+                    o["trang_thai"] = "đã dừng"
+                    o["loi"] = "Lượt chạy trước bị ngắt giữa chừng. Bấm Chạy tất cả để làm tiếp."
+                if treo:
+                    ghi_json(thu_muc_bang(ten) / "ket_qua.json", kq)
+        except (Loi, OSError):
+            pass
 
 
 def tep_cua(ten: str, kq: dict, ma: str):
@@ -301,8 +428,25 @@ class May:
             return ten, bang, loai, [o[ma]] if ma in o else []
 
     def _vong(self) -> None:
+        try:
+            self._vong_that()   # về bình thường thì _lay đã tự hạ cờ đang chạy
+        except BaseException:
+            with _khoa:         # luồng chết giữa chừng: hạ cờ, còn việc thì bật luồng mới
+                self.bao = ""
+                self.chay = bool(self.hang) and not self.dung.is_set()
+                if self.chay:
+                    threading.Thread(target=self._vong, daemon=True).start()
+            raise
+
+    def _vong_that(self) -> None:
         while True:
-            viec = self._lay()
+            try:
+                viec = self._lay()
+            except Exception:  # noqa: BLE001 — bảng hỏng / ô đã xoá: bỏ việc đầu hàng, làm tiếp
+                with _khoa:
+                    if self.hang:
+                        self.hang.pop(0)
+                continue
             if viec is None:
                 self.bao = ""
                 return
@@ -317,10 +461,13 @@ class May:
                 elif loai == "ghep":
                     self._ghep(ten, bang, nhom[0])
             except Exception as exc:  # noqa: BLE001 — một ô lỗi không được làm đứng cả hàng
-                kq = ket_qua(ten)
-                for n in nhom:
-                    if (kq.get(n["id"]) or {}).get("trang_thai") != "xong":
-                        dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi=str(exc))
+                try:
+                    kq = ket_qua(ten)
+                    for n in nhom:
+                        if (kq.get(n["id"]) or {}).get("trang_thai") != "xong":
+                            dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi=str(exc))
+                except Exception:  # noqa: BLE001
+                    pass
 
     def _kiem_dung(self):
         if self.dung.is_set():
@@ -557,6 +704,8 @@ def kiem_mo_hinh(bang: dict, nut: dict) -> None:
     if may.startswith("dm:"):
         raise Loi("%s chạy trên Dreamina, app chưa nối Dreamina. Chọn %s để tạo."
                   % (may[3:], "Muse" if nut.get("loai") == "video" else "ChatGPT"))
+    if may.startswith("gs:"):
+        raise Loi("Gensuite chưa nối (chưa mua credit). Chọn Muse trong app để tạo, hoặc chờ nối Gensuite.")
 
 
 def _may_cua(bang: dict, nut: dict) -> str:
@@ -650,20 +799,6 @@ class XuLy(BaseHTTPRequestHandler):
     def _json(self, du_lieu, ma=200):
         self._gui(ma, json.dumps(du_lieu, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def _ban_xem(self, tep: Path) -> Path:
-        """Khung web trong app không phát được MP4/H.264: làm bản xem WebM (một lần, lưu ở tep/xem/)."""
-        dich = tep.parent / "xem" / (tep.stem + ".webm")
-        with _khoa_xem:
-            if not dich.is_file():
-                dich.parent.mkdir(exist_ok=True)
-                tam = dich.with_name(dich.stem + ".tam.webm")
-                ffmpeg = APP_DIR / "bin" / "ffmpeg.exe"
-                May._ffmpeg([str(ffmpeg) if ffmpeg.is_file() else "ffmpeg", "-y", "-v", "error", "-i", str(tep),
-                             "-vf", "scale='min(960,iw)':-2", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "4",
-                             "-b:v", "1500k", "-c:a", "libopus", "-b:a", "128k", str(tam)])
-                os.replace(tam, dich)
-        return dich
-
     def _tep(self, tep: Path):
         loai = mimetypes.guess_type(tep.name)[0] or "application/octet-stream"
         co = tep.stat().st_size
@@ -696,24 +831,32 @@ class XuLy(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "bang": ds_bang()})
             if duong.startswith("/bang/"):
                 ten = duong[len("/bang/"):]
-                return self._json({"ok": True, "bang": doc_json(thu_muc_bang(ten) / "bang.json", None)})
+                tep = thu_muc_bang(ten) / "bang.json"
+                with _khoa:
+                    return self._json({"ok": True, "bang": doc_json(tep, None), "sua": sua_luc(tep)})
             if duong.startswith("/ket-qua/"):
-                return self._json({"ok": True, "kq": ket_qua(duong[len("/ket-qua/"):]),
-                                   "chay": MAY.chay, "bao": MAY.bao})
+                ten = duong[len("/ket-qua/"):]
+                return self._json({"ok": True, "kq": ket_qua(ten), "chay": MAY.chay, "bao": MAY.bao,
+                                   "sua": sua_luc(thu_muc_bang(ten) / "bang.json")})
             if duong.startswith("/xem/"):
                 _, _, ten, ten_tep = duong.split("/", 3)
                 tep = thu_muc_bang(ten) / "tep" / Path(ten_tep).name
                 if tep.is_file():
-                    return self._tep(self._ban_xem(tep))
+                    return self._tep(ban_xem(tep))
+            if duong.startswith("/anh-xem/"):
+                _, _, ten, ten_tep = duong.split("/", 3)
+                tep = thu_muc_bang(ten) / "tep" / Path(ten_tep).name
+                if tep.is_file():
+                    return self._tep(anh_bia(tep))
             if duong.startswith("/tep/"):
                 _, _, ten, ten_tep = duong.split("/", 3)
                 tep = thu_muc_bang(ten) / "tep" / Path(ten_tep).name
                 if tep.is_file():
                     return self._tep(tep)
-        except (Loi, ValueError) as exc:
-            return self._json({"ok": False, "loi": str(exc)}, 400)
         except (BrokenPipeError, ConnectionError):
             return
+        except (Loi, ValueError, OSError) as exc:
+            return self._json({"ok": False, "loi": str(exc)}, 400)
         self._json({"ok": False, "loi": "Không có trang này."}, 404)
 
     def do_POST(self):
@@ -731,8 +874,13 @@ class XuLy(BaseHTTPRequestHandler):
             tm = thu_muc_bang(ten)
             if duong == "/luu":
                 with _khoa:
-                    ghi_json(tm / "bang.json", tham["bang"])
-                return self._json({"ok": True})
+                    tep = tm / "bang.json"
+                    # Trang gửi kèm dấu phiên bản nó đang giữ: bảng đã bị sửa ở nơi khác (công cụ dựng bảng,
+                    # cửa sổ khác) thì không ghi đè, để trang nạp lại bản mới.
+                    if tham.get("sua_cu") and tep.is_file() and sua_luc(tep) != tham["sua_cu"]:
+                        return self._json({"ok": False, "lech": True, "loi": "Bảng vừa được sửa ở nơi khác."})
+                    ghi_json(tep, tham["bang"])
+                    return self._json({"ok": True, "sua": sua_luc(tep)})
             if duong == "/tep":
                 nhan_tep(ten, str(tham["id"]), tham["du_lieu"])
                 return self._json({"ok": True})
@@ -754,7 +902,7 @@ class XuLy(BaseHTTPRequestHandler):
                 (tm / "tep").mkdir(parents=True, exist_ok=True)
                 os.startfile(tm / "tep")  # noqa: S606 — thư mục kết quả của chính bảng này
                 return self._json({"ok": True})
-        except (Loi, ValueError, KeyError) as exc:
+        except (Loi, ValueError, KeyError, OSError) as exc:
             return self._json({"ok": False, "loi": str(exc)})
         self._json({"ok": False, "loi": "Không có lệnh này."}, 404)
 
@@ -764,6 +912,8 @@ def main() -> int:
         may_chu = ThreadingHTTPServer(("127.0.0.1", CONG), XuLy)
     except OSError:
         return 0  # đã chạy sẵn
+    don_trang_thai_treo()
+    threading.Thread(target=_tho_ban_xem, daemon=True).start()
     try:
         may_chu.serve_forever()
     except KeyboardInterrupt:

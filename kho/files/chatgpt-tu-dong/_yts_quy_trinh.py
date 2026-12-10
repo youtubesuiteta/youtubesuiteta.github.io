@@ -87,10 +87,22 @@ def _mo(cua, nut):
                     QtCore.QTimer.singleShot(500, xem, lambda: thu(lan + 1))
                 else:
                     xem.setHtml("<body style='background:#0e1020;color:#fb7185;padding:30px'>Không bật được máy chủ bảng nối ô.</body>")
+            # 10/12/2026: trang không tải được (máy chủ bảng đang bật lại) hoặc khung web sập thì tự nạp lại,
+            # trước đây trang đứng ở màn hình lỗi cho tới khi tắt mở app.
+            def tai_xong(ok):
+                if not ok:
+                    _bat_may_chu()
+                    QtCore.QTimer.singleShot(1500, xem, thu)
+            xem.loadFinished.connect(tai_xong)
+            xem.page().renderProcessTerminated.connect(
+                lambda *_a: QtCore.QTimer.singleShot(800, xem, thu))
+            _giu.append(thu)
             _bat_may_chu()
             QtCore.QTimer.singleShot(300, xem, thu)
         else:
             _thread.start_new_thread(_bat_may_chu, ())
+            if _giu and not _trang[0].url().toString().startswith("http://127.0.0.1:%d" % _CONG):
+                QtCore.QTimer.singleShot(600, _trang[0], _giu[0])
         cua.page_stack.setCurrentWidget(_trang[0])
         _danh_dau(cua, nut)
     except Exception as exc:
