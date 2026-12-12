@@ -13,6 +13,14 @@ button:hover{border-color:#7c6cf5}
 .chinh{background:#6d5cf0;border-color:#6d5cf0;font-weight:600}
 #tren{height:52px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #242a48;background:#121528}
 #tren b{font-size:15px}
+#chon{min-width:150px;text-align:left}
+#dsBang{position:fixed;z-index:19;min-width:230px;max-height:70vh;overflow:auto;background:#171b32;border:1px solid #3a4270;border-radius:10px;padding:5px;box-shadow:0 10px 30px #0009;display:flex;flex-direction:column}
+#dsBang button{background:none;border:0;text-align:left;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+#dsBang button:hover{background:#252c52}
+#dsBang button.chon{background:#2b3470}
+#dsBang button small{color:#7a82aa;padding:0 7px;border-radius:5px;font-size:15px}
+#dsBang button small:hover{background:#3a4270;color:#fff}
+#dsBang .goi-y{color:#7a82aa;font-size:11.5px;padding:7px 10px 3px;border-top:1px solid #2a3154;margin-top:4px}
 #luu{color:#8b93b8}
 #bao{color:#fbbf24;margin-left:auto}
 #than{display:flex;height:calc(100% - 52px)}
@@ -105,10 +113,10 @@ textarea{width:100%;resize:vertical;min-height:54px;background:#0e1228;border:1p
 <div id="tren">
   <button id="nutKho" title="Ẩn / hiện thư viện">☰</button>
   <b>Bảng nối ô</b>
-  <select id="chon"></select>
+  <button id="chon" title="Chọn bảng · chuột phải vào tên bảng để đổi tên / xoá">… ▾</button>
   <button id="moi">+ Bảng mới</button>
-  <button id="doiTen" title="Đổi tên bảng">✎</button>
-  <button id="xoaBang" title="Xoá bảng này">🗑</button>
+  <button id="doiTen" title="Đổi tên bảng đang mở">✎ Đổi tên</button>
+  <button id="xoaBang" title="Xoá bảng đang mở (chuyển vào thư mục quy_trinh_da_xoa, lấy lại được)">🗑 Xoá bảng</button>
   <button id="lui" title="Hoàn tác (Ctrl+Z)">↶</button>
   <button id="toiLai" title="Làm lại (Ctrl+Y)">↷</button>
   <button id="mhChung" class="nut-mh" title="Chọn mô hình làm video và ảnh cho cả bảng">◈ Mô hình ▾</button>
@@ -278,11 +286,22 @@ const DREAMINA = {
     ["GPT Image 2",1],["Nano Banana 3",1],["Nano Banana 2.1",1],["Nano Banana Pro",1],["Seedream 5.0 Pro",1],["Grok Imagine 2.0",1],
     ["FLUX 3 Image",1],["Ideogram 4.5",1],["Ideogram 4.0",1],["Seedream 5.0 Lite",0],["Seedream 4.7",0],["Seedream 4.5",0],["Seedream 5.0 Flash",0]],
 };
-/* Gensuite (gensuite.site/app/image-studio) — chép 09/12/2026; anh mua credit sau rồi mới nối */
-const GENSUITE = {
-  video: [["muse","Muse · 10/20/30/60 s","1.500 cr"],["grok-1.5","Grok Video 1.5","8.000 cr"],["veo3","Veo 3","bảo trì"]],
-  anh: [],
+/* Gensuite (gensuite.site/app/image-studio) — nối thật 11/12/2026: tạo qua tài khoản ở Tài Khoản → Tài khoản GenSuite.
+   [mã, tên, chi tiết, ghi chú giá, khoá]; danh sách dưới chỉ là bản dự phòng, bản thật lấy từ /may (napMay). */
+let GENSUITE = {
+  video: [["muse","Muse","10/20/30/60 s","1.500 cr",0],["veo3","Veo 3","","bảo trì",1]],
+  anh: [["google-ai-studio/gemini-3.1-flash-lite-image","Nano Banana 2","","600 cr",0],["gpt-image-2","GPT Image 2.5","","900 cr",0],
+    ["muse-image","Muse Image","","750 cr",0],["imgstudio-flow-nano-banana-3","Flow · Nano Banana 3","","650 cr",0]],
 };
+let gsTK = {tk:0, credit:null};
+const nghin = n => Number(n).toLocaleString("vi-VN");
+function napGS(g) {
+  gsTK = {tk:g.tk || 0, credit:g.credit};
+  if (g.video?.length) GENSUITE.video = g.video.map(m => [m.id, m.ten, (m.giay || []).length ? m.giay.join("/") + " s" : "",
+    m.bao_tri ? "bảo trì" : m.gia ? nghin(m.gia) + " cr" : "", m.bao_tri ? 1 : 0]);
+  if (g.anh?.length) GENSUITE.anh = g.anh.map(m => { const gia = Object.values(m.gia || {});
+    return [m.id, m.ten, "", m.bao_tri ? "bảo trì" : gia.length ? "từ " + nghin(Math.min(...gia)) + " cr" : "", m.bao_tri ? 1 : 0]; });
+}
 const CO_SAN = {video:[["muse","Muse"],["meta","Meta AI"],["ca-hai","Muse + Meta AI"]], anh:[["chatgpt","ChatGPT"],["muse","Muse"]]};
 const TI_LE = {video:["","21:9","16:9","4:3","1:1","3:4","9:16","3:2","2:3","4:5"], anh:["","1:1","3:4","16:9","4:3","9:16","2:3","3:2","21:9","1:2"]};
 const DO_NET = {video:["","480P","720P","1080P"], anh:["","1.5K","2K","3K"]};
@@ -290,8 +309,9 @@ let sanMay = {muse:1, meta:1};
 async function napMay() {
   const r = await (await fetch("/may")).json();
   if (r.ok) sanMay = r.may;
+  if (r.gensuite) napGS(r.gensuite);
 }
-const tenMH = v => !v ? "Tự động" : v.startsWith("dm:") ? v.slice(3) : v.startsWith("gs:") ? "Gensuite " + (GENSUITE.video.find(m => "gs:" + m[0] === v)?.[1].split(" · ")[0] || v.slice(3)) : Object.values(CO_SAN).flat().find(m => m[0] === v)?.[1] || v;
+const tenMH = v => !v ? "Tự động" : v.startsWith("dm:") ? v.slice(3) : v.startsWith("gs:") ? "Gensuite " + ([...GENSUITE.video, ...GENSUITE.anh].find(m => "gs:" + m[0] === v)?.[1] || v.slice(3)) : Object.values(CO_SAN).flat().find(m => m[0] === v)?.[1] || v;
 const mhCua = n => n.may || bang.mh?.[n.loai] || "";
 function nutMH(n) {
   const v = mhCua(n);
@@ -351,8 +371,10 @@ function veMH(hop, tab, id) {
       h("div", {class:"ds"},
         muc("", n ? `Theo bảng (${tenMH(bang.mh?.[tab])})` : "Mô hình tự động", n ? "" : tab === "video" ? "= Muse" : "= ChatGPT"),
         h("div", {class:"de"}, "Có sẵn trong app"), ...sanCo,
-        ...(GENSUITE[tab].length ? [h("div", {class:"de"}, "Gensuite · chưa mua credit, chọn được nhưng chưa tạo được"),
-          ...GENSUITE[tab].map(([k, t, phu]) => muc("gs:" + k, t, phu))] : []),
+        ...(GENSUITE[tab].length ? [h("div", {class:"de"}, gsTK.tk
+            ? `Gensuite · ${gsTK.tk} tài khoản${gsTK.credit == null ? "" : " · còn " + nghin(gsTK.credit) + " credit"} · mỗi lần tạo trừ credit`
+            : "Gensuite · chưa có tài khoản đăng nhập (Tài Khoản → Tài khoản GenSuite)"),
+          ...GENSUITE[tab].map(([k, t, chiTiet, phu, khoa]) => muc("gs:" + k, chiTiet ? t + " · " + chiTiet : t, phu, khoa || !gsTK.tk))] : []),
         h("div", {class:"de"}, "Dreamina · chưa nối, chọn được nhưng chưa tạo được"),
         ...DREAMINA[tab].map(([t, nang]) => muc("dm:" + t, t, nang ? "✦ cần nâng cấp" : ""))),
       h("div", {class:"phai"},
@@ -362,7 +384,8 @@ function veMH(hop, tab, id) {
           h("div", {class:"o-chon"}, ...[5, 10, 20, 30, 60].map(v => h("button", {class:Number(n ? n.giay || 10 : mau.giay || 10) === v ? "chon" : "",
             onclick:() => dat("giay", v)}, v + " s"))),
           h("div", {class:"ghi"}, "Muse trong app luôn ra 10 s. 20–60 s chỉ Gensuite Muse làm được.")] : []),
-        h("div", {class:"ghi"}, "Độ phân giải chỉ áp cho mô hình Dreamina."))));
+        h("div", {class:"ghi"}, tab === "anh" ? "Độ phân giải: Dreamina dùng đúng số này; ảnh Gensuite đổi thành T.động/1.5K → 1K, 2K → 2K, 3K → 4K (nét hơn thì tốn credit hơn)."
+          : "Độ phân giải chỉ áp cho mô hình Dreamina."))));
   hop.querySelector(".ds").scrollTop = cuon;
 }
 $("#mhChung").onclick = e => moMH(e.currentTarget, "video", null);
@@ -770,26 +793,76 @@ async function mo(t, giuNhin) {
   nhin = nhinCu || bang.nhin || {x:200, y:20, z:0.8};
   kq = {}; kqCu = ""; boChon(); truoc = []; sau = []; hienTai = chup();
   localStorage.setItem("bang", t);
-  $("#chon").value = t;
+  veChon();
   ve(); if (!bang.nhin && bang.o.length) vuaManHinh(); await nhip(); $("#luu").textContent = "Đã lưu";
 }
+/* ---------- danh sách bảng (tự vẽ, 11/12/2026): bấm tên để mở, CHUỘT PHẢI vào tên (hoặc ⋯) để đổi tên / xoá ---------- */
+let dsBangHien = [];
+function dongDsBang() { $("#dsBang")?.remove(); }
+function veChon() {
+  $("#chon").textContent = (ten || "…") + " ▾";
+  if ($("#dsBang")) moDsBang(true);
+}
+async function chonBang(t) { dongDsBang(); if (t === ten) return; if (hen) await luuNgay(); await mo(t); }
+async function doiTenBang(cu) {
+  dongDsBang();
+  const t = (prompt("Tên mới của bảng", cu) || "").trim();
+  if (!t || t === cu) return;
+  if (cu === ten) await luuNgay();
+  if (!(await gui("/doi-ten", {ten:cu, moi:t})).ok) return;
+  await napDs();
+  if (cu === ten) await mo(t);
+}
+async function xoaBangTen(t) {
+  dongDsBang();
+  if (!confirm(`Xoá bảng "${t}"? Bảng được chuyển vào thư mục quy_trinh_da_xoa, lấy lại được.`)) return;
+  if (t === ten) { clearTimeout(hen); hen = null; }
+  if (!(await gui("/xoa-bang", {ten:t})).ok) return;
+  const ds = await napDs();
+  if (t === ten) ds.length ? await mo(ds[0]) : await taoBang("Bo-nguyen-lieu", true);
+  else baoTam(`Đã xoá bảng "${t}".`);
+}
+function menuBang(t, x, y) {
+  hienMenu(x, y, [t !== ten ? ["Mở bảng này", () => chonBang(t)] : null, ["✎ Đổi tên", () => doiTenBang(t)], ["🗑 Xoá bảng", () => xoaBangTen(t)]]);
+}
+function moDsBang(giu) {
+  const cu = $("#dsBang");
+  if (cu) { cu.remove(); if (!giu) return; }
+  const r = $("#chon").getBoundingClientRect();
+  const hop = h("div", {id:"dsBang"},
+    ...dsBangHien.map(t => h("button", {class:t === ten ? "chon" : "", title:"Bấm để mở · chuột phải để đổi tên / xoá", onclick:() => chonBang(t),
+      oncontextmenu:e => { e.preventDefault(); e.stopPropagation(); menuBang(t, e.clientX, e.clientY); }},
+      h("span", {}, t),
+      h("small", {title:"Đổi tên / xoá bảng này", onclick:e => { e.stopPropagation(); const k = e.currentTarget.getBoundingClientRect(); menuBang(t, k.left, k.bottom + 4); }}, "⋯"))),
+    h("div", {class:"goi-y"}, "Chuột phải vào tên bảng (hoặc bấm ⋯) để đổi tên / xoá"));
+  document.body.append(hop);
+  hop.style.left = r.left + "px";
+  hop.style.top = r.bottom + 4 + "px";
+}
+addEventListener("pointerdown", e => { if (!e.target.closest("#dsBang,#chon,#menu")) dongDsBang(); }, true);
 async function napDs() {
   const r = await (await fetch("/ds")).json();
-  $("#chon").replaceChildren(...r.bang.map(t => h("option", {value:t}, t)));
-  if (ten) $("#chon").value = ten;
+  dsBangHien = r.bang;
+  veChon();
   return r.bang;
 }
 /* Bảng do công cụ khác tạo (dựng bảng bằng lệnh) phải tự hiện trong danh sách, không cần tắt mở app. */
 async function capNhatDs() {
-  const o = $("#chon");
-  if (document.activeElement === o) return;
+  if ($("#dsBang") || $("#menu")) return;
   try {
     const r = await (await fetch("/ds")).json();
-    const cu = [...o.options].map(x => x.value);
+    const cu = dsBangHien;
     const moi = r.bang.filter(t => !cu.includes(t));
     if (!moi.length && cu.length === r.bang.length) return;
-    o.replaceChildren(...r.bang.map(t => h("option", {value:t}, t)));
-    if (ten) o.value = ten;
+    dsBangHien = r.bang;
+    veChon();
+    // bảng đang mở vừa bị xoá / đổi tên ở nơi khác: sang bảng khác, không để lưu đè làm bảng cũ sống lại
+    if (ten && !r.bang.includes(ten) && r.bang.length) {
+      const mat = ten;
+      clearTimeout(hen); hen = null;
+      await mo(r.bang[0]);
+      return baoTam(`Bảng "${mat}" không còn (đã xoá hoặc đổi tên), đã mở "${ten}".`);
+    }
     if (!moi.length) return;
     // bảng vừa được dựng từ bên ngoài: mở luôn cho anh xem, trừ khi anh đang gõ / kéo / chưa lưu xong
     if (cu.length && !hen && !dangLuu && !dangGoChu() && !dangKeo && !document.getElementById("phong")) {
@@ -808,12 +881,13 @@ $("#moi").onclick = async () => {
   const t = (prompt("Tên bảng mới (ví dụ: su-tu-va-trau)") || "").trim();
   if (!t) return;
   const ds = await napDs();
-  if (ds.some(x => x.toLowerCase() === t.toLowerCase())) { $("#chon").value = t; return mo(ds.find(x => x.toLowerCase() === t.toLowerCase())); }
+  if (ds.some(x => x.toLowerCase() === t.toLowerCase())) return mo(ds.find(x => x.toLowerCase() === t.toLowerCase()));
   if (!/^[\p{L}\p{N}_\- ]{1,60}$/u.test(t)) return alert("Tên chỉ gồm chữ, số, dấu cách, gạch ngang.");
   if (hen) await luuNgay();
   await taoBang(t, false);
 };
-$("#chon").onchange = async e => { const t = e.target.value; if (hen) await luuNgay(); await mo(t); };
+$("#chon").onclick = () => moDsBang();
+$("#chon").oncontextmenu = e => { e.preventDefault(); if (ten) menuBang(ten, e.clientX, e.clientY); };
 $("#chay").onclick = () => tao(bang.o.map(n => n.id), false);
 $("#dung").onclick = async () => { await gui("/dung"); nhip(true); };
 $("#vua").onclick = vuaManHinh;
@@ -986,7 +1060,7 @@ addEventListener("keydown", e => {
   else if (ctrl && k === "c") saoChep();
   else if (ctrl && k === "d") { e.preventDefault(); nhanDoi(); }
   else if (ctrl && k === "a") { e.preventDefault(); dangChon = new Set(bang.o.map(n => n.id)); toSang(); }
-  else if (k === "escape") { boChon(); dongMenu(); dongMH(); }
+  else if (k === "escape") { boChon(); dongMenu(); dongMH(); dongDsBang(); }
 });
 addEventListener("paste", e => {
   if (!bang || dangGoChu()) return;
@@ -997,19 +1071,8 @@ addEventListener("paste", e => {
 });
 $("#lui").onclick = () => hoanTac(truoc, sau);
 $("#toiLai").onclick = () => hoanTac(sau, truoc);
-$("#doiTen").onclick = async () => {
-  const t = (prompt("Tên mới của bảng", ten) || "").trim();
-  if (!t || t === ten) return;
-  await luuNgay();
-  if ((await gui("/doi-ten", {ten, moi:t})).ok) { await napDs(); await mo(t); }
-};
-$("#xoaBang").onclick = async () => {
-  if (!confirm(`Xoá bảng "${ten}"? Bảng được chuyển vào thư mục quy_trinh_da_xoa, lấy lại được.`)) return;
-  clearTimeout(hen); hen = null;
-  if (!(await gui("/xoa-bang", {ten})).ok) return;
-  const ds = await napDs();
-  ds.length ? await mo(ds[0]) : await taoBang("Bo-nguyen-lieu", true);
-};
+$("#doiTen").onclick = () => doiTenBang(ten);
+$("#xoaBang").onclick = () => xoaBangTen(ten);
 
 (async function batDau() {
   try {

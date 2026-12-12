@@ -225,6 +225,29 @@ def mo_duong_ham(p, host, cong):
     return _mo_http_connect(p, host, cong)
 
 
+def kiem_muc(q):
+    """Thử một proxy đã phân tích (đã có 'loai'). Trả dict ip/nước/thành phố/múi giờ; không chạy thì raise."""
+    s, du = mo_duong_ham(q, "ip-api.com", 80)
+    try:
+        s.settimeout(25)
+        s.sendall(b"GET /json/?fields=status,countryCode,country,city,timezone,query HTTP/1.1\r\nHost: ip-api.com\r\n"
+                  b"Connection: close\r\n\r\n")
+        b = du
+        while True:
+            k = s.recv(65536)
+            if not k:
+                break
+            b += k
+    finally:
+        s.close()
+    than = b.partition(b"\r\n\r\n")[2]
+    j = json.loads(than[than.find(b"{"):than.rfind(b"}") + 1].decode("utf-8"))
+    if j.get("status") != "success":
+        raise OSError("không đọc được IP")
+    return {"ip": j.get("query", ""), "nuoc": j.get("countryCode", ""), "ten_nuoc": j.get("country", ""),
+            "thanh_pho": j.get("city", ""), "mui_gio": j.get("timezone", "")}
+
+
 def kiem_proxy(chu):
     """Thử proxy: trả dict (đã có 'loai' tự dò nếu người dùng không ghi) + ip + nước. Lỗi thì raise."""
     p = phan_tich(chu)
@@ -260,7 +283,20 @@ def kiem_proxy(chu):
 _mac_dinh = None  # proxy SOCKS5 chung trong Cài đặt của app (nếu bật)
 
 
+def _chung():
+    """Kho proxy chung (12/12/2026); thiếu module thì chạy như cũ."""
+    try:
+        import _yts_proxy_chung
+        return _yts_proxy_chung
+    except Exception as e:
+        _log("khong nap duoc kho proxy chung: %r" % (e,))
+        return None
+
+
 def _co_proxy_tk():
+    ch = _chung()
+    if ch is not None and ch.co_kho():
+        return True
     return any(isinstance(v, dict) and v.get("host") for v in doc_bang().values())
 
 
@@ -336,9 +372,10 @@ class _XuLy(socketserver.BaseRequestHandler):
                            b"Content-Length: 0\r\nProxy-Connection: close\r\nConnection: close\r\n\r\n")
                 return
             p = _proxy_cua(ma)
+            ch = _chung()
             if phuong_thuc.upper() == "CONNECT":
                 try:
-                    tren, thua = mo_duong_ham(p, host, cong)
+                    tren, thua = ch.noi(ma, host, cong) if ch else mo_duong_ham(p, host, cong)
                 except Exception as e:
                     _log("noi %s:%s qua %s loi: %s" % (host, cong, (p or {}).get("host", "thang"), e))
                     kh.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -352,6 +389,9 @@ class _XuLy(socketserver.BaseRequestHandler):
             # HTTP thường (absolute-form): một yêu cầu mỗi kết nối
             giu = [d for d in tieu_de if d.partition(b":")[0].strip().lower() not in
                    (b"proxy-authorization", b"proxy-connection", b"connection", b"keep-alive")]
+            rieng = p is not None and p is not _mac_dinh
+            if ch and ma and ma != "-" and not rieng and ch.ap_cho("meta" if ma == "@meta" else "muse"):
+                p = ch._dang()
             if p and p.get("loai") != "socks5":
                 tren = socket.create_connection((p["host"], p["cong"]), timeout=25)
                 tren.settimeout(None)
@@ -447,7 +487,14 @@ def _xu_ly_xac_thuc(trang, _url, auth, proxy_host):
         if str(proxy_host) not in ("127.0.0.1", "localhost"):
             return
         ten = trang.profile().storageName() or ""
-        ma = ten[len(_TIEN_TO_PROFILE):] if ten.startswith(_TIEN_TO_PROFILE) else "-"
+        if ten.startswith(_TIEN_TO_PROFILE):
+            ma = ten[len(_TIEN_TO_PROFILE):]
+        elif ten.startswith("FootageFinderMeta"):
+            ma = "@meta"
+        elif ten.startswith("FootageFinderMuse"):
+            ma = "@muse"
+        else:
+            ma = "-"
         auth.setUser(ma or "-")
         auth.setPassword("yts")
     except Exception as e:
@@ -616,7 +663,18 @@ def _ve_o_proxy(panel, view):
         bang.setRowHeight(i, 58)
 
 
+def _va_chung(ten):
+    def va(m):
+        ch = _chung()
+        if ch is not None:
+            getattr(ch, ten)(m)
+    return va
+
+
 VA = {
+    "infrastructure.browser.identity": _va_chung("va_identity"),
+    "ui.pages.settings_page": _va_chung("va_cai_dat"),
+    "providers.muse.muse_client": _va_chung("va_muse_client"),
     "infrastructure.proxy.proxy_service": _va_proxy_service,
     "PySide6.QtWebEngineCore": _va_webengine,
     "infrastructure.browser.controller": _va_controller,

@@ -18,6 +18,7 @@ _NUT_THEM = [
     ("Tài khoản Envato", "tk:envato"),
     ("Tài khoản Storyblocks", "tk:storyblocks"),
     ("Tài khoản Epidemic Sound", "tk:epidemic"),
+    ("Tài khoản GenSuite", "tk:gensuite"),  # 11/12/2026: AI tạo ảnh/video gensuite.site
 ]
 
 
@@ -239,7 +240,7 @@ def _kiem():
 
 # ----------------------------------------------------------------- trang nhiều tài khoản (kiểu trang Muse)
 _TEN_DV = {"ai84": "AI84", "chatgpt": "ChatGPT", "chrome": "Chrome", "envato": "Envato",
-           "storyblocks": "Storyblocks", "epidemic": "Epidemic Sound"}
+           "storyblocks": "Storyblocks", "epidemic": "Epidemic Sound", "gensuite": "GenSuite"}
 _tk_du_lieu = {}   # dich_vu -> (chuỗi json, danh sách) do luồng nền nạp
 _tk_trang = {}     # dich_vu -> widget trang
 _tk_bao = {}       # dich_vu -> câu báo mới nhất
@@ -385,6 +386,9 @@ def _tk_tao_trang(dich_vu):
     nut_cookie.setObjectName("cam")
     bo_2.addWidget(nut_cookie)
     hai_the.addWidget(the_2, 1)
+    if dich_vu == "gensuite":
+        # GenSuite giữ phiên đăng nhập trong bộ nhớ trang (localStorage), không phải cookie: dán cookie không vào được.
+        the_2.hide()
     doc.addLayout(hai_the)
 
     bao = QtWidgets.QLabel("")

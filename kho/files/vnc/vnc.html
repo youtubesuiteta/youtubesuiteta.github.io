@@ -68,7 +68,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#38bdf8}
   <label>Tags <small>(cách nhau dấu phẩy)</small></label><input id="f_tags">
   <label>Ghi chú <small>(tên kênh)</small></label><input id="f_note" placeholder="vd: Untamed Cam">
   <label>Địa chỉ MAC</label><div id="f_mac" style="font:12px monospace;color:#9aa3d6">(tự tạo khi lưu)</div>
-  <label>Proxy <small>(host:cổng:user:mật khẩu)</small></label><textarea id="f_proxy" rows="2" onchange="dò()"></textarea>
+  <label>Proxy <small>(dán dạng nào cũng được — dán là gắn luôn)</small></label><textarea id="f_proxy" rows="2" onchange="dò()" onpaste="danVaoO(event)"></textarea>
   <div class="hang" style="margin-top:8px">
     <button class="g" onclick="dò()">Auto-detect location</button>
     <button onclick="document.getElementById('f_proxy').value='';vungTrong()">Không dùng proxy</button>
@@ -129,6 +129,7 @@ function ve(){
     <div class="mid"><span>${p.proxy?`<b style="color:#7dd3fc">PROXY</b> ${p.country?co(p.country):''} ${esc(px)}`:'<b style="color:#a3a7c8">Mạng máy tính</b>'}</span><span>${esc(p.mac||'')} <a style="cursor:pointer;color:#38bdf8" title="Chép MAC" onclick="navigator.clipboard.writeText('${esc(p.mac||'')}');tb('Đã chép MAC')">⧉</a> · ${esc(p.tz||'')}</span></div>
     <div class="mid" style="flex:0 0 100px">${p.width}x${p.height}</div>
     <div class="nut">${p.running?`<button class="d" onclick="dung('${p.id}')">Tắt</button>`:`<button class="p" onclick="chayP('${p.id}')">Khởi động</button>`}
+    <button class="g" title="Dán proxy mới — dán là gắn luôn" onclick="danProxy('${p.id}')">Dán proxy</button>
     <button class="g" title="Kiểm proxy" onclick="kiemProxy('${p.id}')">✓</button><button onclick="moSua('${p.id}')">Sửa</button><button onclick="thuMuc('${p.id}')">📁</button>
     <button class="o" onclick="xoa('${p.id}')">Xóa</button></div></div>`}).join(''):'<div class="trong">Chưa có profile nào. Bấm “Tạo profile”.</div>';capNhatChon()}
 function capNhatChon(){const n=chon.size;$('bulk').style.display=n?'flex':'none';$('bulkn').textContent='Đã chọn '+n;
@@ -143,6 +144,19 @@ async function hangLoat(h){const ds=[...chon];if(!ds.length)return;
 async function chuyenNhom(g){if(!g)return;const v=g==='__none'?'':g;
   for(const id of chon){const p=T.profiles.find(x=>x.id===id);await api('/api/save',Object.assign({},p,{group:v}))}
   $('bulkgrp').value='';await tai();tb('Đã chuyển nhóm.')}
+// Dán proxy là xong: máy tự nhận dạng, thử, điền vùng, lưu, Chrome đang mở thì tự mở lại.
+async function ganProxy(id,chuoi){tb('Đang gắn proxy…',30000);
+  const r=await api('/api/proxy',{id,proxy:chuoi});if(!r.ok){tb('✗ '+r.loi,8000);return r}
+  const v=r.vung,them=r.mo_lai?' · đã mở lại Chrome':'';
+  if(!r.proxy)tb('Đã bỏ proxy, dùng mạng máy tính'+them,6000);
+  else if(r.canh_bao)tb('⚠ Đã lưu proxy nhưng: '+r.canh_bao+them,12000);
+  else tb(`✓ Đã gắn proxy · ${v.ten_nuoc} · ${v.city} · IP ${v.ip}`+them,7000);
+  await tai();return r}
+async function danProxy(id){const p=T.profiles.find(x=>x.id===id);
+  const s=prompt('Dán proxy cho “'+p.name+'” (dạng nào cũng được). Để trống = bỏ proxy.',p.proxy||'');
+  if(s===null)return;ganProxy(id,s)}
+async function danVaoO(e){if(!sua)return setTimeout(dò,0);const s=(e.clipboardData||window.clipboardData).getData('text');
+  e.preventDefault();const r=await ganProxy(sua,s);if(r&&r.ok){const p=T.profiles.find(x=>x.id===sua);moSua(sua);if(r.vung)vungTrong(p)}}
 async function kiemProxy(id){const p=T.profiles.find(x=>x.id===id);tb('Đang kiểm proxy…',20000);
   const r=await api('/api/detect',{proxy:p.proxy});if(!r.ok){tb('✗ '+r.loi,6000);return}
   const v=r.vung;tb(`✓ ${p.proxy?'Proxy':'Không proxy'}: IP ${v.ip} · ${v.ten_nuoc} · ${v.city}`+(p.country&&p.country!==v.country?` — LỆCH với profile (${p.country})`:''),7000)}

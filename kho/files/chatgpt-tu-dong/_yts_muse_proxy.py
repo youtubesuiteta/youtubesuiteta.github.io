@@ -4,7 +4,8 @@ thì gọi phần xử lý ở _yts_muse_proxy_lam (proxy riêng từng tài kho
 import sys
 
 _TEN = ("infrastructure.proxy.proxy_service", "PySide6.QtWebEngineCore",
-        "infrastructure.browser.controller", "ui.pages.accounts_hub")
+        "infrastructure.browser.controller", "ui.pages.accounts_hub",
+        "infrastructure.browser.identity", "ui.pages.settings_page", "providers.muse.muse_client")  # 2 cái cuối: kho proxy chung 12/12/2026
 
 
 def _va(ten, module):

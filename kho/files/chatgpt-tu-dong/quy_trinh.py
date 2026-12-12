@@ -279,13 +279,37 @@ def may_san_co() -> dict:
     """Số tài khoản dùng được của từng AI làm video mà app đang nối."""
     r = goi(API_APP + "/tai-khoan", khoa_api=True, cho=30)
     if not r.get("ok"):
-        return {"ok": False, "loi": r.get("loi")}
+        return {"ok": False, "loi": r.get("loi"), "gensuite": gensuite_tom()}
     so = {}
     for k in ("muse", "meta"):
         v = r.get(k)
         ds = v if isinstance(v, list) else next((x for x in (v or {}).values() if isinstance(x, list)), [])
         so[k] = sum(1 for a in ds if (a.get("trang_thai") or a.get("status")) not in ("all_out", "cookie_invalid"))
-    return {"ok": True, "may": so}
+    return {"ok": True, "may": so, "gensuite": gensuite_tom()}
+
+
+_gs_lam_moi = {"luc": 0.0}
+
+
+def gensuite_tom() -> dict:
+    """Tài khoản GenSuite đã đăng nhập + credit (đọc tệp, không đụng Chrome) và bảng giá lưu lần gần nhất.
+    Bảng giá cũ quá 20 phút thì đọc lại ở luồng nền (chỉ khi Chrome riêng của tài khoản đang chạy)."""
+    ds = [t for t in doc_json(APP_DIR / "data" / "chrome_tk.json", []) if isinstance(t, dict)
+          and t.get("dich_vu") == "gensuite" and t.get("bat", True) and t.get("dang_nhap") == "HOẠT ĐỘNG"]
+    mau = doc_json(APP_DIR / "data" / "gensuite_mau.json", {}) or {}
+    co_so = [t["tin_dung"] for t in ds if isinstance(t.get("tin_dung"), (int, float))]
+    if ds and time.time() - max(float(mau.get("luc") or 0), _gs_lam_moi["luc"]) > 20 * 60:
+        _gs_lam_moi["luc"] = time.time()
+
+        def _chay():
+            try:
+                import gensuite_tao
+                gensuite_tao.lam_moi_mau()
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Thread(target=_chay, daemon=True).start()
+    return {"tk": len(ds), "credit": sum(co_so) if co_so else None,
+            "video": mau.get("video") or [], "anh": mau.get("anh") or []}
 
 
 def chuan_chu(chu: str) -> str:
@@ -323,8 +347,9 @@ def app_dinh_duoc_anh() -> bool:
         return False
 
 
-def lenh_video(bang: dict, nut: dict) -> str:
-    """Muse trong app chỉ nhận chữ: mô tả của các ảnh nối vào được ghép thẳng vào lệnh để nhân vật đỡ đổi hình."""
+def lenh_video(bang: dict, nut: dict, kem_thong_so: bool = True) -> str:
+    """Muse trong app chỉ nhận chữ: mô tả của các ảnh nối vào được ghép thẳng vào lệnh để nhân vật đỡ đổi hình.
+    kem_thong_so=False (GenSuite): tỉ lệ và số giây gửi bằng tham số riêng, không viết vào lệnh."""
     vao = vao_cua(bang, nut["id"])
     chinh = chuan_chu(nut.get("chu", ""))
     if not chinh:
@@ -349,9 +374,10 @@ def lenh_video(bang: dict, nut: dict) -> str:
     if mo_ta:
         phan.append("Keep these exactly consistent. " + " | ".join(mo_ta))
     khung = nut.get("khung", "16:9")
-    if khung:
-        phan.append("Aspect ratio %s." % khung)
-    phan.append("About %s seconds." % nut.get("giay", 10))
+    if kem_thong_so:
+        if khung:
+            phan.append("Aspect ratio %s." % khung)
+        phan.append("About %s seconds." % nut.get("giay", 10))
     return chuan_chu(" ".join(p for p in phan if p))
 
 
@@ -476,6 +502,8 @@ class May:
     def _anh(self, ten, bang, nut):
         ma = nut["id"]
         kiem_mo_hinh(bang, nut)
+        if _mo_hinh(bang, nut).startswith("gs:"):  # ảnh do GenSuite vẽ (11/12/2026)
+            return self._gensuite(ten, bang, [nut], la_anh=True)
         if _mo_hinh(bang, nut) == "muse":  # ảnh do Muse vẽ: đi qua hàng chờ Muse của app như ô video (10/12/2026)
             return self._video(ten, bang, [nut], la_anh=True)
         lenh = lenh_anh(bang, nut)
@@ -546,7 +574,108 @@ class May:
             ra.append(str(dich))
         return ra[:6]
 
+    def _gensuite(self, ten, bang, nhom, la_anh=False):
+        """Tạo clip / ảnh bằng GenSuite (gensuite.site) qua Chrome riêng của tài khoản GenSuite — 11/12/2026.
+        Mỗi ô một việc; gửi dần theo số chỗ GenSuite cho phép, xong việc nào tải về việc đó. Mỗi việc TRỪ CREDIT."""
+        cho = []   # [ô, lệnh, ảnh tham chiếu (đường dẫn)]
+        for n in nhom:
+            try:
+                if la_anh:
+                    lenh = chuan_chu(" ".join([x.get("chu", "") for x in vao_cua(bang, n["id"]) if x["loai"] == "chu"]
+                                              + [n.get("chu", "")]))
+                    if not lenh:
+                        raise Loi("Ô này chưa có mô tả.")
+                    kq = ket_qua(ten)
+                    for x in vao_cua(bang, n["id"]):
+                        if x["loai"] == "anh" and not tep_cua(ten, kq, x["id"]):
+                            raise Loi("Ảnh nguồn '%s' chưa có." % x.get("ten", ""))
+                else:
+                    lenh = lenh_video(bang, n, kem_thong_so=False)
+                cho.append([n, lenh, self._anh_tham_chieu(ten, bang, n, ket_qua(ten))])
+                dat_ket_qua(ten, n["id"], trang_thai="chờ GenSuite", loi="")
+            except Loi as exc:
+                dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi=str(exc))
+        if not cho:
+            return
+        self.bao = "Đang mở GenSuite…"
+        try:
+            import gensuite_tao as gs  # chỉ nạp khi cần (dùng thư viện điều khiển Chrome)
+            phien = gs.Phien()
+        except Exception as exc:  # noqa: BLE001
+            self.bao = ""
+            raise Loi(str(exc))
+        self.bao = ""
+        dang = {}   # mã việc GenSuite -> [ô, số lần hỏi hỏng liên tiếp, lúc gửi]
+        net_gs = {"": "", "1.5K": "1K", "2K": "2K", "3K": "4K"}
+        toi_da = 2 if la_anh else max(1, phien.cho_toi_da)
+        (thu_muc_bang(ten) / "tep").mkdir(parents=True, exist_ok=True)
+        try:
+            while cho or dang:
+                self._kiem_dung()
+                while cho and len(dang) < toi_da:
+                    n, lenh, anh = cho.pop(0)
+                    mau = _mo_hinh(bang, n)[3:]
+                    try:
+                        kem = [gs.anh_thanh_url(a) for a in anh]
+                        if la_anh:
+                            ma_viec = phien.tao_anh(lenh, mau, n.get("khung") or "16:9", net_gs.get(n.get("net") or "", ""), kem)
+                        else:
+                            ma_viec = phien.tao_video(lenh, mau, n.get("khung") or "16:9", int(n.get("giay") or 10), kem)
+                        dang[ma_viec] = [n, 0, time.time()]
+                        dat_ket_qua(ten, n["id"], trang_thai="GenSuite đang vẽ" if la_anh else "GenSuite đang tạo", loi="")
+                    except Exception as exc:  # noqa: BLE001 — ô này hỏng thì báo ở ô, làm tiếp ô khác
+                        dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi=str(exc))
+                if not dang:
+                    continue
+                time.sleep(4 if la_anh else 8)
+                for ma_viec in list(dang):
+                    n, hong, luc = dang[ma_viec]
+                    try:
+                        tt = phien.viec_anh(ma_viec) if la_anh else phien.viec_video(ma_viec)
+                        dang[ma_viec][1] = 0
+                    except Exception as exc:  # noqa: BLE001 — mạng chập chờn: hỏi lại, quá 15 lần liền mới bỏ
+                        dang[ma_viec][1] = hong + 1
+                        if hong + 1 >= 15:
+                            dang.pop(ma_viec)
+                            dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi="Mất liên lạc với GenSuite: %s" % exc)
+                        continue
+                    if tt["hong"]:
+                        dang.pop(ma_viec)
+                        dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi=tt["loi"])
+                    elif tt["xong"]:
+                        dang.pop(ma_viec)
+                        try:
+                            dat_ket_qua(ten, n["id"], trang_thai=tt["nhan"], loi="")
+                            du_lieu, duoi = phien.tai_anh(tt) if la_anh else phien.tai_video(ma_viec, tt)
+                            ten_tep = ten_tep_moi(n["id"], duoi)
+                            (thu_muc_bang(ten) / "tep" / ten_tep).write_bytes(du_lieu)
+                            dat_ket_qua(ten, n["id"], tep=ten_tep, trang_thai="xong", loi="")
+                        except Exception as exc:  # noqa: BLE001
+                            dat_ket_qua(ten, n["id"], trang_thai="lỗi",
+                                        loi="GenSuite làm xong nhưng chưa tải về được (%s). Kết quả còn trong dự án "
+                                            "“Youtube Suite” trên GenSuite." % exc)
+                    elif time.time() - luc > 45 * 60:
+                        dang.pop(ma_viec)
+                        dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi="GenSuite chạy quá 45 phút chưa xong. Xem dự án "
+                                                                      "“Youtube Suite” trên GenSuite.")
+                    else:
+                        dat_ket_qua(ten, n["id"], trang_thai=tt["nhan"], loi="")
+        except Loi:
+            # Bấm Dừng: việc đã gửi vẫn chạy (và đã trừ credit) bên GenSuite, kết quả nằm trong dự án "Youtube Suite".
+            for ma_viec, (n, _h, _l) in dang.items():
+                dat_ket_qua(ten, n["id"], trang_thai="đã dừng",
+                            loi="Đã dừng chờ. Việc đã gửi vẫn chạy bên GenSuite, xem dự án “Youtube Suite” ở đó.")
+            for n, _lenh, _anh in cho:
+                dat_ket_qua(ten, n["id"], trang_thai="đã dừng", loi="")
+            return   # không ném tiếp: vòng ngoài sẽ ghi đè thành "lỗi"
+        finally:
+            # Cho mục Tài khoản GenSuite đọc lại số credit còn lại.
+            threading.Thread(target=lambda: goi(API_CHATGPT + "/tai-khoan/kiem", {"id": phien.tk["id"]}, cho=120),
+                             daemon=True).start()
+
     def _video(self, ten, bang, nhom, la_anh=False):
+        if nhom and _mo_hinh(bang, nhom[0]).startswith("gs:"):
+            return self._gensuite(ten, bang, nhom, la_anh)
         cho = {}  # lệnh (đã chuẩn khoảng trắng) -> [mã ô]
         dinh = app_dinh_duoc_anh()
         danh_sach_anh = []
@@ -704,13 +833,11 @@ def kiem_mo_hinh(bang: dict, nut: dict) -> None:
     if may.startswith("dm:"):
         raise Loi("%s chạy trên Dreamina, app chưa nối Dreamina. Chọn %s để tạo."
                   % (may[3:], "Muse" if nut.get("loai") == "video" else "ChatGPT"))
-    if may.startswith("gs:"):
-        raise Loi("Gensuite chưa nối (chưa mua credit). Chọn Muse trong app để tạo, hoặc chờ nối Gensuite.")
 
 
 def _may_cua(bang: dict, nut: dict) -> str:
     may = _mo_hinh(bang, nut)
-    return may if may in ("muse", "meta", "ca-hai") else "muse"
+    return may if may in ("muse", "meta", "ca-hai") or may.startswith("gs:") else "muse"
 
 
 def _app_dang_tao(trang_thai: dict) -> bool:

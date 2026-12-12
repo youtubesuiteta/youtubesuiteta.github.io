@@ -46,7 +46,7 @@ def gan() -> None:
     if compile(nguon_os, ma_goc.co_filename, "exec").co_code != ma_goc.co_code:
         sys.exit("functools.py tren may khong giong ban trong app: khong gan.")
     cu["functools.pyc"] = dau + marshal.dumps(compile(nguon_os + MOC, ma_goc.co_filename, "exec"))
-    for ten in ("_yts_tu_cap_nhat", "_yts_chrome_rieng", "_yts_muse_song_song", "_yts_muse_anh", "_yts_muse_proxy", "_yts_muse_proxy_lam", "_yts_quy_trinh"):
+    for ten in ("_yts_tu_cap_nhat", "_yts_chrome_rieng", "_yts_muse_song_song", "_yts_muse_anh", "_yts_muse_proxy", "_yts_muse_proxy_lam", "_yts_proxy_chung", "_yts_muse_video", "_yts_quy_trinh"):
         nguon = (DAY / (ten + ".py")).read_bytes()
         cu[ten + ".pyc"] = dau + marshal.dumps(compile(nguon, ten + ".py", "exec"))
     tam = ZIP.with_suffix(".moi.zip")

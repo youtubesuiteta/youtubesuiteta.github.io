@@ -505,6 +505,80 @@ def _ql_muse():
     return None
 
 
+def _duong_di(account_id):
+    """(chữ, có proxy không): tài khoản này đang ra mạng bằng đường nào."""
+    try:
+        import _yts_muse_proxy_lam as lam
+        import _yts_proxy_chung as ch
+        v = lam.doc_bang().get(account_id)
+        if isinstance(v, dict) and v.get("host"):
+            return "proxy riêng %s %s" % (v["host"], v.get("nuoc", "")), True
+        p = ch._dang() if ch.ap_cho("muse") else None
+        if p:
+            return "proxy chung %s %s" % (p["host"], p.get("ten_nuoc", "")), True
+        if lam._mac_dinh:
+            return "proxy SOCKS5 của app", True
+    except Exception as exc:
+        _log("duong di loi: %r" % (exc,))
+        return "chưa rõ", False
+    return "KHÔNG có proxy (IP Việt Nam)", False
+
+
+def _dang_tao_video():
+    from PySide6 import QtWidgets
+    for w in QtWidgets.QApplication.instance().topLevelWidgets():
+        dp = getattr(w, "chat_video", None)
+        if dp is not None and getattr(dp, "running", False):
+            return True
+    return False
+
+
+def _thanh_dang_nhap(view, tk, url):
+    """Thanh trên cửa sổ 🌐: đăng nhập MỚI ngay qua proxy của tài khoản (12/12/2026).
+    Cookie lấy từ Chrome thường là phiên tạo ở IP Việt Nam, đem chạy qua IP Mỹ thì trang Muse báo lỗi."""
+    from PySide6 import QtCore, QtWidgets
+    thanh = QtWidgets.QWidget()
+    thanh.setStyleSheet("QWidget{background:#0e1624;color:#e6e8ef;}"
+                        "QPushButton{background:#4f46e5;color:white;border:0;border-radius:6px;padding:7px 14px;font-weight:700;}")
+    h = QtWidgets.QHBoxLayout(thanh)
+    h.setContentsMargins(12, 8, 12, 8)
+    chu = QtWidgets.QLabel("Đang đi qua: " + _duong_di(tk.id)[0])
+    nut = QtWidgets.QPushButton("Đăng nhập mới")
+    nut.setToolTip("Xoá phiên cũ của riêng tài khoản này trong app rồi mở trang đăng nhập Muse.")
+    h.addWidget(chu, 1)
+    h.addWidget(nut)
+
+    def bam():
+        duong, co = _duong_di(tk.id)
+        chu.setText("Đang đi qua: " + duong)
+        if _dang_tao_video():
+            QtWidgets.QMessageBox.information(thanh, "Đăng nhập mới", "App đang tạo video. Chờ xong rồi làm.")
+            return
+        hoi = "Xoá phiên đăng nhập cũ của %s trong app rồi đăng nhập lại?\n\nĐang đi qua: %s" % (tk.name, duong)
+        if not co:
+            hoi += "\n\n⚠ Chưa có proxy: phiên mới sẽ dính IP Việt Nam. Nên gắn proxy trước."
+        if QtWidgets.QMessageBox.question(thanh, "Đăng nhập mới", hoi) != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+        _xoa_phien(view, url)
+
+    nut.clicked.connect(lambda _=False: _bao_ve(bam)())
+    return thanh
+
+
+def _xoa_phien(view, url):
+    from PySide6 import QtCore
+    trang = view.page()
+    hs = trang.profile()
+    trang.runJavaScript("try{localStorage.clear();sessionStorage.clear();indexedDB.databases().then(function(a){"
+                        "a.forEach(function(b){indexedDB.deleteDatabase(b.name);});});}catch(e){}")
+
+    def xoa():
+        hs.cookieStore().deleteAllCookies()
+        hs.clearHttpCache()
+        QtCore.QTimer.singleShot(1200, view, lambda: view.load(QtCore.QUrl(url)))
+    QtCore.QTimer.singleShot(500, view, xoa)
+
+
 def _bat_tat_dang_nhap(account_id):
     """Nút 🌐 của một tài khoản Muse: mở cửa sổ trình duyệt RIÊNG của tài khoản đó để đăng nhập lại / xem;
     bấm lần nữa (hoặc bấm X) thì tắt. Không đổi tài khoản đang dùng, dùng được cả khi đang tạo video."""
@@ -524,13 +598,19 @@ def _bat_tat_dang_nhap(account_id):
     tk = ql.store.get(account_id) if ql else None
     if tk is None:
         return
-    view = QWebEngineView()
-    view.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, True)
-    view.setAttribute(QtCore.Qt.WidgetAttribute.WA_QuitOnClose, False)
+    cua = QtWidgets.QWidget()
+    cua.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, True)
+    cua.setAttribute(QtCore.Qt.WidgetAttribute.WA_QuitOnClose, False)
+    view = QWebEngineView(cua)
     view.setPage(QWebEnginePage(ql.profile_for(tk), view))
-    view.setWindowTitle("Muse — %s (bấm 🌐 lần nữa hoặc đóng cửa sổ để tắt)" % tk.name)
-    view.resize(1200, 860)
+    cua.setWindowTitle("Muse — %s (bấm 🌐 lần nữa hoặc đóng cửa sổ để tắt)" % tk.name)
+    cua.resize(1200, 900)
     url = getattr(sys.modules.get("providers.muse"), "MUSE_HOME_URL", None) or "https://www.muse.ai/"
+    cot = QtWidgets.QVBoxLayout(cua)
+    cot.setContentsMargins(0, 0, 0, 0)
+    cot.setSpacing(0)
+    cot.addWidget(_thanh_dang_nhap(view, tk, url))
+    cot.addWidget(view, 1)
     view.load(QtCore.QUrl(url))
 
     def dong(_=None, ma=account_id):
@@ -543,11 +623,11 @@ def _bat_tat_dang_nhap(account_id):
         except Exception as exc:
             _log("dong cua so dang nhap loi: %r" % (exc,))
         _log("Da tat cua so dang nhap Muse %s." % ma)
-    view.destroyed.connect(dong)
-    _cua_so_dn[account_id] = view
-    view.show()
-    view.raise_()
-    view.activateWindow()
+    cua.destroyed.connect(dong)
+    _cua_so_dn[account_id] = cua
+    cua.show()
+    cua.raise_()
+    cua.activateWindow()
     _log("Da mo cua so dang nhap Muse %s." % tk.name)
 
 

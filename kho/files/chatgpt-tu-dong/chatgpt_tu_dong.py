@@ -719,6 +719,11 @@ DICH_VU = {
                     "kiem": "https://www.storyblocks.com/member/profile", "dang_nhap_chua": ("login", "sign-in", "join")},
     "epidemic": {"ten": "Epidemic Sound", "url": "https://www.epidemicsound.com/login/",
                  "kiem": "https://www.epidemicsound.com/account/", "dang_nhap_chua": ("login", "sign-in", "signup")},
+    # GenSuite (11/12/2026): AI tạo ảnh/video gensuite.site. Phiên đăng nhập nằm trong localStorage (Supabase),
+    # không nằm trong cookie → kiểm bằng cách đọc ngay trong thẻ (xem _GS_DOC), không dò theo địa chỉ.
+    # Trang image-studio xem được cả khi chưa đăng nhập, nên tài khoản chưa vào thì mở thẳng trang đăng nhập.
+    "gensuite": {"ten": "GenSuite", "url": "https://gensuite.site/app/image-studio",
+                 "url_dang_nhap": "https://gensuite.site/app/sign-in"},
 }
 TEP_TK = APP_DIR / "data" / "chrome_tk.json"
 THU_MUC_TK = APP_DIR / "data" / "chrome_tk"
@@ -800,6 +805,37 @@ def _la_ai84(url: str) -> bool:
     cũng mang chữ ai84.pro trong tham số chuyển hướng)."""
     may = re.sub(r"^https?://", "", url or "").split("/")[0].split("?")[0].split(":")[0].lower()
     return may == "ai84.pro" or may.endswith(".ai84.pro")
+
+
+def _la_gensuite(url: str) -> bool:
+    """Thẻ này đang ở CHÍNH trang gensuite.site (xét tên miền, như _la_ai84)."""
+    may = re.sub(r"^https?://", "", url or "").split("/")[0].split("?")[0].split(":")[0].lower()
+    return may == "gensuite.site" or may.endswith(".gensuite.site")
+
+
+# Chạy trong thẻ gensuite.site: phiên Supabase ở localStorage (khoá sb-…-auth-token) → đã đăng nhập chưa + thư;
+# số credit + hạng gói hỏi bằng chính hàm của trang (trang chạy dạng module rời nên import lại được đúng module đó).
+# Không lấy mã truy cập ra ngoài thẻ.
+_GS_DOC = r"""(async () => {
+  let co = false, thu = "";
+  for (const k of Object.keys(localStorage)) {
+    if (!/^sb-.+-auth-token$/.test(k)) continue;
+    try {
+      const v = JSON.parse(localStorage.getItem(k));
+      if (v && v.access_token) { co = true; thu = (v.user && (v.user.email || v.user.phone)) || ""; }
+    } catch (e) {}
+  }
+  let credit = null, hang = "";
+  if (co) {
+    try {
+      const m = await import("/services/billingService.ts");
+      credit = await m.getMyCredits();
+      hang = await m.getMyTier();
+    } catch (e) {}
+  }
+  return JSON.stringify({co, thu, credit, hang, duong: location.pathname,
+                         chu: (document.body.innerText || "").slice(0, 4000)});
+})()"""
 
 
 def _dang_hien(cong: int) -> bool:
@@ -906,6 +942,45 @@ def kiem_tk(ma: str, tai_lai: bool = True, an_khi_xong: bool = False) -> dict:
                     # Không thấy thư đăng nhập lẫn số tín dụng: đây là trang công khai (trang chủ…), chưa vào tài khoản.
                     kq.pop("tai_khoan", None)
                     kq["dang_nhap"] = "CHƯA ĐĂNG NHẬP"
+        elif dv == "gensuite":
+            url_gs = DICH_VU[dv]["url"]
+            the = next((x for x in _cac_the(cong) if _la_gensuite(x.get("url", ""))), None)
+            if not the:
+                if an_khi_xong:
+                    return {}  # đang ở trang khác (vd đăng nhập bằng Google): lượt dò tự động không mở thêm thẻ
+                if dang_hien:
+                    requests.put(f"http://127.0.0.1:{cong}/json/new?{url_gs}", timeout=10, proxies=KHONG_PROXY)
+                else:
+                    _tao_the(cong, url_gs, hien=False)
+                time.sleep(8)
+            elif tai_lai and "/sign-in" not in the["url"]:
+                _js_the(the, "location.reload()")
+                time.sleep(7)
+            the = next((x for x in _cac_the(cong) if _la_gensuite(x.get("url", ""))), None)
+            try:
+                doc = json.loads(_js_the(the, _GS_DOC, timeout=40) or "{}") if the else {}
+            except (ValueError, OSError, websocket.WebSocketException):
+                doc = {}
+            if not doc.get("co"):
+                kq["dang_nhap"] = "CHƯA ĐĂNG NHẬP"
+            else:
+                kq["dang_nhap"] = "HOẠT ĐỘNG"
+                if doc.get("thu"):
+                    kq["tai_khoan"] = str(doc["thu"])
+                so = doc.get("credit")
+                if not isinstance(so, (int, float)):  # trang đổi cách chạy: dò tạm số credit trong chữ trên trang
+                    tim = re.search(r"(\d[\d.,]*)\s*(?:credits?|tín dụng)\b", doc.get("chu") or "", flags=re.I)
+                    so = int(re.sub(r"\D", "", tim.group(1))) if tim and re.sub(r"\D", "", tim.group(1)) else None
+                hang = f" · gói {doc['hang']}" if doc.get("hang") else ""
+                if so is None:
+                    kq["han_muc"] = "GenSuite: đã đăng nhập" + hang
+                else:
+                    so = int(so)
+                    kq["han_muc"] = "còn {:,} credit".format(so).replace(",", ".") + hang
+                    kq["tin_dung"] = so
+                    hom_nay = datetime.now().strftime("%Y-%m-%d")
+                    if tk.get("ngay") != hom_nay or tk.get("dau_ngay") is None or so > tk["dau_ngay"]:
+                        kq["ngay"], kq["dau_ngay"] = hom_nay, so
         elif DICH_VU[dv].get("kiem"):
             dv_cd = DICH_VU[dv]
             mien = dv_cd["kiem"].split("/")[2].split(".", 1)[-1]
@@ -987,7 +1062,7 @@ def ds_tk(dich_vu: str) -> list[dict]:
                         threading.Thread(target=lambda m=t["id"]: kiem_tk(m, tai_lai=False, an_khi_xong=True), daemon=True).start()
                     if not t.get("tai_khoan"):
                         dang_nhap = t.get("dang_nhap", "CHƯA KIỂM TRA")  # chưa đọc được tên: chưa chắc đã vào
-            elif (DICH_VU[dich_vu].get("kiem") and hien and t.get("dang_nhap") != "HOẠT ĐỘNG"
+            elif ((DICH_VU[dich_vu].get("kiem") or dich_vu == "gensuite") and hien and t.get("dang_nhap") != "HOẠT ĐỘNG"
                     and t["id"] not in _dang_kiem and time.time() - _tu_kiem_luc.get(t["id"], 0) > 15):
                 # cửa sổ đang hiện để đăng nhập: thỉnh thoảng dò, vào được rồi thì tự cho chạy ngầm
                 _tu_kiem_luc[t["id"]] = time.time()
@@ -1038,7 +1113,10 @@ def chrome_chatgpt() -> tuple[Path, int]:
 
 def mo_tk(ma: str, hien: bool) -> None:
     tk = tim_tk(ma)
-    url = DICH_VU.get(tk["dich_vu"], {}).get("url", "about:blank")
+    dv_cd = DICH_VU.get(tk["dich_vu"], {})
+    url = dv_cd.get("url", "about:blank")
+    if hien and tk.get("dang_nhap") != "HOẠT ĐỘNG" and dv_cd.get("url_dang_nhap"):
+        url = dv_cd["url_dang_nhap"]  # hiện ra để đăng nhập: vào thẳng trang đăng nhập
     mo_chrome(hien, THU_MUC_TK / tk["id"], tk["cong"], url)
     if not _cac_the(tk["cong"]):  # Chrome còn chạy nhưng anh đã đóng hết cửa sổ: mở lại một cửa sổ
         _tao_the(tk["cong"], url, hien)

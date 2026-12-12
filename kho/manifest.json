@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.10.1006",
+ "phien_ban": "2026.12.12.1533",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -12524,8 +12524,8 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "6eee39d3e9e508994653bf5823b0644ea35cd7e739b963c8d6ba5f1df01af69c",
-   "size": 1531558
+   "sha256": "0701b048b02fbd288826a6952ce1fe580e87c38ba210b400905f1e7fac6cdb0f",
+   "size": 1587164
   },
   "_internal/examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
@@ -12684,24 +12684,32 @@
    "size": 14676
   },
   "chatgpt-tu-dong/_yts_chrome_rieng.py": {
-   "sha256": "330d7a17d576652b40307872b9185aa9efbdb74bc5fcdc43f749970c7d50dbda",
-   "size": 29895
+   "sha256": "7ea007e531cb8ef935f32fb6332abd2c81dc2ef91077bc46feed6552429c15c8",
+   "size": 30207
   },
   "chatgpt-tu-dong/_yts_muse_anh.py": {
    "sha256": "1999ce82a1e1447fd5dddd0f5c4294427a45c8edcac23ed7e26383a41a63bfbf",
    "size": 6058
   },
   "chatgpt-tu-dong/_yts_muse_proxy.py": {
-   "sha256": "8ca5f973b4f4e739f607d6d03f5b4dd3222f34d83bdcf5af6649fdc3f6f8af22",
-   "size": 1901
+   "sha256": "86ec0e62f9c85b65ea1b04d9bd839f91778207e2bdf2da427f7e0ded0dd5924f",
+   "size": 2046
   },
   "chatgpt-tu-dong/_yts_muse_proxy_lam.py": {
-   "sha256": "18d9f75e7eca96b5f81c23ea80c8f3c8eae48b0c30b74f80549e7506ac065211",
-   "size": 22629
+   "sha256": "d0c8ef448c9477cf61bd75579440e51ef233a9196d60bd23921c7cd472d825b2",
+   "size": 24686
   },
   "chatgpt-tu-dong/_yts_muse_song_song.py": {
-   "sha256": "ccbdc745f23c9f8e68f90caaddbd973015223160bb81e9696ef9a620483cc14d",
-   "size": 24963
+   "sha256": "fa929ed0bcd27ca7747877138f5f78d9d588f1162c35a6e85c7283214488a07f",
+   "size": 28510
+  },
+  "chatgpt-tu-dong/_yts_muse_video.py": {
+   "sha256": "d020f940c58c46b76e469eef4a387d1c84aada3ecf4880a03ca57006e7b2f0b5",
+   "size": 3966
+  },
+  "chatgpt-tu-dong/_yts_proxy_chung.py": {
+   "sha256": "da5b4d6187e52bfd361606efed539a5b06792a33fa2cd941d4e4fd3a830f2d84",
+   "size": 24016
   },
   "chatgpt-tu-dong/_yts_quy_trinh.py": {
    "sha256": "c79976857861c869f73897d7563707e01226c3b51778009cd9619f15c4125c21",
@@ -12715,21 +12723,29 @@
    "sha256": "66a4267a13e1f7f001ca8cf36a6fc8febc095f81fe3515bb8825cd4ea7a9f7f6",
    "size": 5501
   },
+  "chatgpt-tu-dong/cap_nhat_module.py": {
+   "sha256": "98e0434a35ba7c7114865341e1551499c464ee2962981046381ba17f68379de0",
+   "size": 2200
+  },
   "chatgpt-tu-dong/chatgpt_tu_dong.py": {
-   "sha256": "11c3f7898a6ce0d6194ee7b28f5c7e2d0ea4a72fb5180df7eae9b69bafe91d24",
-   "size": 59057
+   "sha256": "632a123877e11a107aa1fda17530afdfa0f29c81be99fbaee93eb52508db9380",
+   "size": 62154
   },
   "chatgpt-tu-dong/gan_nut_vao_app.py": {
-   "sha256": "e06f55d268b8055280f27e019180b6d2fefbd81f68f90d92995b1ff0596844cc",
-   "size": 2678
+   "sha256": "6fb945bfb69d0c979e6eacc030d093f9042675c79a349f99f6f6cf5b32d3dfb1",
+   "size": 2717
+  },
+  "chatgpt-tu-dong/gensuite_tao.py": {
+   "sha256": "4bb9aa7f38722bf40e05f133d8071384ea2c87b719404ae1c02cf9aa58ff66c4",
+   "size": 18156
   },
   "chatgpt-tu-dong/quy_trinh.html": {
-   "sha256": "287d1eae607ca6a3ad6fad8c29b2d8d339dab01270ac2f2a5c715009138f8d1b",
-   "size": 59422
+   "sha256": "b5fe4f3cbf59d891027aab9867ddc4e5bc57a3ab8d6276b54034522518883b5a",
+   "size": 63926
   },
   "chatgpt-tu-dong/quy_trinh.py": {
-   "sha256": "92a8f00b7fb4a171f007a7874bb423c3ed2678452512795b0e4735a795a0ed05",
-   "size": 41166
+   "sha256": "cd3e862a68ffd3c8f4875630846bc5440d177288bc84587735f15bd63f4ff988",
+   "size": 49017
   },
   "chatgpt-tu-dong/trang.html": {
    "sha256": "0191f220e2c6e37abe56942af9c13afbf93b4971846723eecf02ae0a50a5d9ac",
@@ -12760,8 +12776,8 @@
    "size": 10615
   },
   "dangnhap/quantri.html": {
-   "sha256": "8e2f693e67dfb2e1c70288c9c17663e6fe8cb53f7723f6aff35740aeb40e8f62",
-   "size": 2843
+   "sha256": "52fb4ae204b380cc6206d04ed51e85e537f13baad88374a219de7b13f97dd97a",
+   "size": 3445
   },
   "examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
@@ -15504,12 +15520,12 @@
    "size": 49776
   },
   "vnc/vnc.html": {
-   "sha256": "7e3c764c9a3c894f00e2d537968ae757590cee29bed2975e421136caa5328e42",
-   "size": 16353
+   "sha256": "9ea522449f322382209bfd5e39381a2e99699fb28a1dbc8eecde4971d917061b",
+   "size": 17636
   },
   "vnc/vnc.py": {
-   "sha256": "fa401225e481f3bb088c8b04b6f5c2b7c5f0936d1652fb809a0f5ca390375e6d",
-   "size": 25363
+   "sha256": "b520823076c32822776e9d02b6e82843dcb3e81a7354efb70ea8598c3e6b9bda",
+   "size": 28762
   }
  }
 }

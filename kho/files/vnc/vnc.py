@@ -133,30 +133,49 @@ def tim(d: dict, ma: str) -> dict:
 # --------------------------------------------------------------------------- proxy
 def tach_proxy(chuoi: str):
     """Nhận host:port, host:port:user:pass, user:pass@host:port, http://... → (host, cổng, user, mật khẩu) hoặc None."""
-    s = (chuoi or "").strip()
-    if not s:
+    # Dán sao cũng nhận: bỏ khoảng trắng/xuống dòng thừa, lấy dòng đầu có chữ, chấp nhận cả dấu cách/tab/| thay cho ":"
+    dong = [d.strip() for d in str(chuoi or "").replace("\r", "\n").split("\n") if d.strip()]
+    if not dong:
         return None
+    s = dong[0]
     for tien in ("http://", "https://"):
         if s.lower().startswith(tien):
             s = s[len(tien):]
     if s.lower().startswith("socks"):
-        raise Loi("Hiện chỉ hỗ trợ proxy HTTP (host:cổng hoặc host:cổng:user:mật khẩu).")
+        raise Loi("Proxy này là SOCKS — VNC hiện chỉ chạy proxy HTTP. Lấy bản HTTP ở trang bán proxy.")
+    s = s.rstrip("/")
     user = pw = ""
     if "@" in s:
         cred, _, s = s.rpartition("@")
         user, _, pw = cred.partition(":")
-    parts = s.split(":")
-    if len(parts) == 4 and not user:
-        host, cong, user, pw = parts
-    elif len(parts) == 2:
-        host, cong = parts
+        parts = s.split(":")
     else:
-        raise Loi("Proxy sai dạng. Dùng host:cổng hoặc host:cổng:user:mật khẩu.")
-    try:
-        cong = int(cong)
-    except ValueError:
+        parts = [x for x in re.split(r"[:\s|;,]+", s) if x]
+    la_cong = lambda x: x.isdigit() and 0 < int(x) < 65536
+    la_host = lambda x: bool(re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+|localhost", x))
+    if len(parts) == 2:
+        host, cong = parts
+    elif len(parts) == 4 and not user:
+        if la_host(parts[0]) and la_cong(parts[1]):
+            host, cong, user, pw = parts          # host:cổng:user:mật khẩu
+        elif la_host(parts[2]) and la_cong(parts[3]):
+            user, pw, host, cong = parts          # user:mật khẩu:host:cổng
+        else:
+            raise Loi("Không nhận ra proxy. Dán dạng host:cổng:user:mật khẩu.")
+    else:
+        raise Loi("Không nhận ra proxy. Dán dạng host:cổng:user:mật khẩu.")
+    if not la_cong(cong):
         raise Loi("Cổng proxy phải là số.")
-    return host.strip(), cong, user, pw
+    return host.strip(), int(cong), user, pw
+
+
+def chuan_proxy(chuoi: str) -> str:
+    """Đưa mọi kiểu dán về một dạng lưu: host:cổng hoặc host:cổng:user:mật khẩu."""
+    t = tach_proxy(chuoi)
+    if not t:
+        return ""
+    host, cong, user, pw = t
+    return "%s:%d:%s:%s" % (host, cong, user, pw) if user else "%s:%d" % (host, cong)
 
 
 class _CauNoi(socketserver.ThreadingTCPServer):
@@ -253,9 +272,13 @@ def lay_vung(proxy: str) -> dict:
     try:
         r = requests.get("http://ip-api.com/json/?fields=status,message,country,countryCode,city,lat,lon,timezone,query",
                          proxies=ds or None, timeout=20)
+        if r.status_code == 407:
+            raise Loi("Proxy KHÔNG nhận user/mật khẩu này (sai mật khẩu, chưa kích hoạt hoặc hết hạn).")
         j = r.json()
+    except Loi:
+        raise
     except Exception as exc:
-        raise Loi("Không dò được vùng (proxy chết hoặc sai?): %s" % str(exc)[:120])
+        raise Loi("Proxy không vào được mạng (chết hoặc sai địa chỉ): %s" % str(exc)[:120])
     if j.get("status") != "success":
         raise Loi("Dịch vụ dò vùng báo lỗi: %s" % j.get("message"))
     cc = j.get("countryCode", "")
@@ -397,6 +420,18 @@ def khoi_dong(ma: str) -> dict:
             args.append("--lang=" + p["lang"])
         cau = None
         t = tach_proxy(p.get("proxy"))
+        if t and t[2]:
+            # Thử proxy trước: sai mật khẩu thì báo thẳng, không mở Chrome để hiện bảng đòi mật khẩu khó hiểu
+            try:
+                import requests
+                u = "http://%s:%s@%s:%d" % (urllib.parse.quote(t[2]), urllib.parse.quote(t[3]), t[0], t[1])
+                if requests.get("http://api.ipify.org", proxies={"http": u}, timeout=10).status_code == 407:
+                    raise Loi("Proxy %s KHÔNG nhận user/mật khẩu (sai, chưa kích hoạt hoặc hết hạn). "
+                              "Bấm “Dán proxy” dán lại proxy đúng." % t[0])
+            except Loi:
+                raise
+            except Exception:
+                pass  # mạng chập chờn thì vẫn mở
         if t:
             host, cp, user, pw = t
             if user:
@@ -457,18 +492,45 @@ def luu_profile(tham: dict) -> dict:
     with _khoa:
         d = kho()
         moi = lam_sach(tham)
-        tach_proxy(moi["proxy"])  # kiểm dạng
+        moi["proxy"] = chuan_proxy(moi["proxy"])  # kiểm dạng + đưa về một dạng
         ma = str(tham.get("id") or "")
+        mo_lai = False
         if ma:
             p = tim(d, ma)
+            cu = {k: p.get(k) for k in ("proxy", "lang", "width", "height")}
             p.update(moi)
+            mo_lai = dang_chay(ma) and cu != {k: p.get(k) for k in cu}
         else:
             p = dict(moi, id=uuid.uuid4().hex[:10], mac=mac_ngau_nhien(), created=time.strftime("%Y-%m-%d %H:%M:%S"))
             d["profiles"].append(p)
         if p["group"] and p["group"] not in d["groups"]:
             d["groups"].append(p["group"])
         luu_kho(d)
-        return {"ok": True, "id": p["id"]}
+    if mo_lai:  # Chrome đang chạy giữ proxy cũ → tắt mở lại cho ăn cài đặt mới
+        tat(p["id"])
+        time.sleep(1)
+        khoi_dong(p["id"])
+    return {"ok": True, "id": p["id"], "mo_lai": mo_lai}
+
+
+def dat_proxy(ma: str, chuoi: str) -> dict:
+    """Dán proxy là xong: nhận mọi dạng, thử proxy, tự điền vùng, lưu, Chrome đang chạy thì mở lại."""
+    proxy = chuan_proxy(chuoi)
+    vung, canh_bao = None, ""
+    try:
+        vung = lay_vung(proxy) if proxy else None
+    except Loi as exc:
+        canh_bao = str(exc)
+    with _khoa:
+        p = dict(tim(kho(), ma))
+    p["proxy"] = proxy
+    if vung:
+        p.update({k: vung[k] for k in ("tz", "country", "lang", "accept", "lat", "lon")})
+    elif not proxy:
+        p.update({"country": ""})
+    kq = luu_profile(p)
+    kq.update({"proxy": proxy, "vung": vung, "canh_bao": canh_bao})
+    return kq
 
 
 def xoa_profile(ma: str, xoa_du_lieu: bool) -> None:
@@ -596,6 +658,8 @@ class XuLy(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if duong == "/api/save":
                 return self._json(luu_profile(tham))
+            if duong == "/api/proxy":
+                return self._json(dat_proxy(str(tham.get("id")), str(tham.get("proxy") or "")))
             if duong == "/api/delete":
                 xoa_profile(str(tham.get("id")), bool(tham.get("du_lieu")))
                 return self._json({"ok": True})

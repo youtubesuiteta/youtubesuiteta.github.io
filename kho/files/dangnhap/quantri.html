@@ -9,12 +9,16 @@ const $=id=>document.getElementById(id);
 async function api(d,b){const r=await fetch(d,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()}
 const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ng=s=>s?new Date(s).toLocaleString('vi-VN'):'—';
-async function tai(){const r=await api('/api/qt/ds');if(!r.ok){$('t').textContent=r.loi||'Lỗi';return}
+let mayAnh='';
+// Chỉ tài khoản + máy của anh mới hiện "Admin"; tên máy Windows của nhân sự (hay để mặc định "Admin"/"Admin-PC") không hiện nữa.
+const tenMay=(u,m,i)=>m.ma_may===mayAnh?(u.vai_tro==='admin'?'<b style="color:#ffd27b">Admin · máy anh</b>':'<span style="color:#ff9b7b">đăng nhập nhờ trên máy anh</span>'):(u.vai_tro==='admin'?'Admin · máy khác':'Máy '+(i+1))+' <span title="mã máy">#'+e(String(m.ma_may).slice(0,4))+'</span>';
+async function tai(){if(!mayAnh){const me=await api('/api/me');mayAnh=me.ma_may||''}
+ const r=await api('/api/qt/ds');if(!r.ok){$('t').textContent=r.loi||'Lỗi';return}
  const nay=new Date().toDateString(),b7=Date.now()-7*864e5,dm=r.ds.flatMap(u=>u.may);
  $('th').innerHTML=`Tổng <b>${r.ds.length}</b> tài khoản · chờ duyệt <b>${r.ds.filter(u=>!u.da_duyet).length}</b> · mở app hôm nay <b>${r.ds.filter(u=>u.lan_cuoi&&new Date(u.lan_cuoi).toDateString()===nay).length}</b> · hoạt động 7 ngày <b>${r.ds.filter(u=>u.lan_cuoi&&new Date(u.lan_cuoi)>b7).length}</b> · tổng máy <b>${dm.length}</b>`;
  $('t').innerHTML='<table><tr><th>Email</th><th>Vai trò</th><th>Đăng ký</th><th>Lần cuối</th><th>Máy</th><th>Trạng thái</th><th></th></tr>'+r.ds.map(u=>
  `<tr><td>${e(u.email)}<div class="m">${e(u.ho_ten)}</div></td><td>${e(u.vai_tro)}</td><td>${ng(u.tao_luc)}</td><td>${ng(u.lan_cuoi)}</td>
- <td>${u.may.length}<div class="m">${u.may.map(m=>e(m.ten_may)+' ('+ng(m.lan_cuoi)+')').join('<br>')}</div></td>
+ <td>${u.may.length}<div class="m">${u.may.map(m=>tenMay(u,m,u.may.filter(x=>x.ma_may!==mayAnh).indexOf(m))+' ('+ng(m.lan_cuoi)+')').join('<br>')}</div></td>
  <td class="${(u.bi_khoa||!u.da_duyet)?'k':'a'}">${!u.da_duyet?'Chờ duyệt':(u.bi_khoa?'Đã khoá':'Hoạt động')}</td>
  <td>${u.vai_tro==='admin'?'':(!u.da_duyet?`<button class="b" onclick="duyet('${u.id}')">Duyệt</button>`:`<button class="b" onclick="khoa('${u.id}',${!u.bi_khoa})">${u.bi_khoa?'Mở khoá':'Khoá'}</button>`)}</td></tr>`).join('')+'</table>'}
 async function duyet(id){const r=await api('/api/qt/duyet',{id});if(!r.ok)alert(r.loi);tai()}
