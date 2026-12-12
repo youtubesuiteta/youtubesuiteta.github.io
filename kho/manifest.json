@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.12.1533",
+ "phien_ban": "2026.12.12.1616",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -12524,8 +12524,8 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "0701b048b02fbd288826a6952ce1fe580e87c38ba210b400905f1e7fac6cdb0f",
-   "size": 1587164
+   "sha256": "c296846dc03b0b3e9f57df29bbd8b1b9cfaf36eef48214a3c3756c67e594a44a",
+   "size": 1599824
   },
   "_internal/examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
@@ -12696,12 +12696,12 @@
    "size": 2046
   },
   "chatgpt-tu-dong/_yts_muse_proxy_lam.py": {
-   "sha256": "d0c8ef448c9477cf61bd75579440e51ef233a9196d60bd23921c7cd472d825b2",
-   "size": 24686
+   "sha256": "2cc1a124bbfbb9b4e0592f28fc83eb1d2a7a0c72faa5a51be90d820480e24f5f",
+   "size": 26858
   },
   "chatgpt-tu-dong/_yts_muse_song_song.py": {
-   "sha256": "fa929ed0bcd27ca7747877138f5f78d9d588f1162c35a6e85c7283214488a07f",
-   "size": 28510
+   "sha256": "c3b43ddfcf86ebd98033b7d6c7ac2cf9830c86285455cca272fd826a1cb9804c",
+   "size": 34982
   },
   "chatgpt-tu-dong/_yts_muse_video.py": {
    "sha256": "d020f940c58c46b76e469eef4a387d1c84aada3ecf4880a03ca57006e7b2f0b5",

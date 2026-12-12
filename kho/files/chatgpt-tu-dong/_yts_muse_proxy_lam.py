@@ -314,6 +314,61 @@ def _can_tk(host):
     return any(host == h or host.endswith("." + h) for h in _HOST_CAN_TK)
 
 
+# ---- Đổi proxy là ngắt đường cũ (12/12/2026). Trình duyệt giữ kết nối rất lâu: mở Muse khi chưa có proxy rồi mới
+# dán proxy thì kết nối cũ vẫn đi IP Việt Nam tới lúc tắt app → Muse báo "chưa khả dụng ở khu vực".
+_duong = {}
+_canh = [False]
+
+
+def _khoa_duong(ma):
+    """Kết nối của `ma` lúc này PHẢI đi đường nào (đổi giá trị = đường cũ hết đúng)."""
+    ch = _chung()
+    if not ma or ma == "-":
+        return "hoi" if _co_proxy_tk() else "thang"
+    v = None if ma[0] == "@" else doc_bang().get(ma)
+    if isinstance(v, dict) and v.get("host"):
+        return "rieng %s:%s:%s:%s" % (v["host"], v.get("cong"), v.get("nguoi", ""), v.get("mk", ""))
+    if ch is not None and ch.ap_cho("meta" if ma == "@meta" else "muse"):
+        p = ch._dang()
+        if p:
+            return "chung %s:%s:%s:%s" % (p["host"], p.get("cong"), p.get("nguoi", ""), p.get("mk", ""))
+    return "thang"
+
+
+def _canh_duong():
+    import time
+    while True:
+        time.sleep(2)
+        try:
+            moi, cat = {}, 0
+            for kh, tren, ma, khoa in list(_duong.values()):
+                if ma not in moi:
+                    moi[ma] = _khoa_duong(ma)
+                if moi[ma] != khoa:
+                    for s in (kh, tren):
+                        try:
+                            s.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                    cat += 1
+            if cat:
+                _log("Doi proxy: da ngat %d ket noi Muse/Meta cu." % cat)
+        except Exception as e:
+            _log("canh duong loi: %r" % (e,))
+
+
+def _chuyen_co_canh(kh, tren, du, ma, khoa):
+    with _khoa:
+        if not _canh[0]:
+            _canh[0] = True
+            threading.Thread(target=_canh_duong, daemon=True).start()
+    _duong[id(kh)] = (kh, tren, ma, khoa)
+    try:
+        _chuyen(kh, tren, du)
+    finally:
+        _duong.pop(id(kh), None)
+
+
 def _chuyen(a, b, du_a=b""):
     try:
         if du_a:
@@ -374,6 +429,7 @@ class _XuLy(socketserver.BaseRequestHandler):
             p = _proxy_cua(ma)
             ch = _chung()
             if phuong_thuc.upper() == "CONNECT":
+                khoa = _khoa_duong(ma) if _can_tk(host) else None
                 try:
                     tren, thua = ch.noi(ma, host, cong) if ch else mo_duong_ham(p, host, cong)
                 except Exception as e:
@@ -384,7 +440,10 @@ class _XuLy(socketserver.BaseRequestHandler):
                 kh.settimeout(None)
                 if thua:
                     kh.sendall(thua)
-                _chuyen(kh, tren, du)
+                if khoa is None:
+                    _chuyen(kh, tren, du)
+                else:
+                    _chuyen_co_canh(kh, tren, du, ma, khoa)
                 return
             # HTTP thường (absolute-form): một yêu cầu mỗi kết nối
             giu = [d for d in tieu_de if d.partition(b":")[0].strip().lower() not in

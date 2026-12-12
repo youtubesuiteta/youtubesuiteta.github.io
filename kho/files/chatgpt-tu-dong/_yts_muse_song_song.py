@@ -544,8 +544,13 @@ def _thanh_dang_nhap(view, tk, url):
     h.setContentsMargins(12, 8, 12, 8)
     chu = QtWidgets.QLabel("Đang đi qua: " + _duong_di(tk.id)[0])
     nut = QtWidgets.QPushButton("Đăng nhập mới")
+    thanh.nut_moi = nut
     nut.setToolTip("Xoá phiên cũ của riêng tài khoản này trong app rồi mở trang đăng nhập Muse.")
+    cach = QtWidgets.QPushButton("Cách sửa lỗi")
+    cach.setStyleSheet("background:#1f2a44;")
+    cach.clicked.connect(lambda _=False: _bao_ve(_bang_huong_dan)(thanh.window()))
     h.addWidget(chu, 1)
+    h.addWidget(cach)
     h.addWidget(nut)
 
     def bam():
@@ -563,6 +568,119 @@ def _thanh_dang_nhap(view, tk, url):
 
     nut.clicked.connect(lambda _=False: _bao_ve(bam)())
     return thanh
+
+
+_LOI_PHIEN = ("đã xảy ra lỗi", "something went wrong", "chưa đăng nhập", "not logged in")
+
+
+def _nuoc_proxy(account_id):
+    """Mã nước của proxy tài khoản đang đi ("" = chưa rõ / không có proxy)."""
+    try:
+        import _yts_muse_proxy_lam as lam
+        import _yts_proxy_chung as ch
+        v = lam.doc_bang().get(account_id)
+        if isinstance(v, dict) and v.get("host"):
+            return str(v.get("nuoc") or "").upper()
+        p = ch._dang() if ch.ap_cho("muse") else None
+        return str((p or {}).get("nuoc") or "").upper()
+    except Exception:
+        return ""
+
+
+def _la_trang_loi(chu):
+    """Trang chỉ có một dòng báo lỗi (trang Muse bình thường hay đoạn chat có chữ "lỗi" thì dài hơn nhiều)."""
+    c = " ".join(str(chu or "").split()).lower()
+    return 0 < len(c) < 160 and any(x in c for x in _LOI_PHIEN)
+
+
+_HUONG_DAN = """<h2 style="color:#ffffff;margin:0 0 6px 0">Cách sửa lỗi đăng nhập Muse</h2>
+<p style="color:#9fb0d0;margin:0 0 10px 0">Dùng khi gặp “Đã xảy ra lỗi”, “Chưa đăng nhập” hoặc “chưa khả dụng ở khu vực”. Làm đúng thứ tự.</p>
+<p><b style="color:#7dd3fc">1. Kiểm proxy.</b> Thanh trên cùng cửa sổ này phải ghi <b>US</b> hoặc <b>United States</b>.
+Ghi nước khác hoặc “KHÔNG có proxy” thì dán proxy Mỹ vào ô <b>Proxy</b> ngay dưới tên tài khoản (trang Tài Khoản).</p>
+<p><b style="color:#7dd3fc">2. Vừa đổi proxy thì tắt hẳn app rồi mở lại.</b></p>
+<p><b style="color:#7dd3fc">3. Bấm 🌐 ở tài khoản → nút tím “Đăng nhập mới” → Yes.</b> Bấm “Thử lại” không hết lỗi, vì phiên cũ vẫn còn.</p>
+<p><b style="color:#7dd3fc">4. Gõ mail và mã ngay trong cửa sổ này.</b> Không đăng nhập ở Chrome thường rồi dán cookie sang.</p>
+<p><b style="color:#7dd3fc">5. Tạo thử 1 video.</b> Báo “khu vực” thì bấm dấu + mở đoạn chat mới rồi gửi lại.</p>
+<p style="color:#fcd34d"><b>Vẫn lỗi?</b> Trang hỏi mail không hiện: đổi proxy Mỹ khác. Đăng nhập xong mới lỗi: thử tài khoản khác với cùng proxy đó.
+Cả hai đều không được thì chụp cả màn hình app gửi quản lý.</p>"""
+
+
+def _bang_huong_dan(cua):
+    """Bảng "Cách sửa lỗi": không chặn cửa sổ, mở lần nữa thì đưa bảng cũ lên trước."""
+    from PySide6 import QtCore, QtWidgets
+    cu = cua.findChild(QtWidgets.QDialog, "yts_huong_dan")
+    if cu is None:
+        cu = QtWidgets.QDialog(cua)
+        cu.setObjectName("yts_huong_dan")
+        cu.setWindowTitle("Cách sửa lỗi đăng nhập Muse")
+        cu.setStyleSheet("QDialog{background:#0e1624;}QLabel{color:#e6e8ef;font-size:14px;background:transparent;}"
+                         "QPushButton{background:#4f46e5;color:white;border:0;border-radius:6px;padding:9px 20px;font-weight:700;}")
+        cot = QtWidgets.QVBoxLayout(cu)
+        cot.setContentsMargins(22, 18, 22, 16)
+        nhan = QtWidgets.QLabel(_HUONG_DAN)
+        nhan.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        nhan.setWordWrap(True)
+        nhan.setFixedWidth(600)
+        cot.addWidget(nhan)
+        dong = QtWidgets.QPushButton("Đã hiểu")
+        dong.clicked.connect(lambda _=False: cu.hide())
+        cot.addWidget(dong, 0, QtCore.Qt.AlignmentFlag.AlignRight)
+        cu.setModal(False)
+    cu.show()
+    cu.raise_()
+    return cu
+
+
+def _bao_loi_phien(cua, view, tk, nut_moi):
+    """Muse báo "Đã xảy ra lỗi" / "Chưa đăng nhập" → hiện dải đỏ chỉ rõ phải làm gì (12/12/2026)."""
+    from PySide6 import QtCore, QtWidgets
+    dai = QtWidgets.QWidget()
+    dai.setStyleSheet("QWidget{background:#7f1d1d;color:#ffffff;font-size:14px;}"
+                      "QPushButton{background:#ffffff;color:#7f1d1d;border:0;border-radius:6px;padding:10px 18px;font-weight:800;}")
+    h = QtWidgets.QHBoxLayout(dai)
+    h.setContentsMargins(14, 12, 14, 12)
+    chu = QtWidgets.QLabel()
+    chu.setWordWrap(True)
+    nut = QtWidgets.QPushButton("Đăng nhập lại ngay")
+
+    def dang_nhap_lai(_=False):
+        bang = cua.findChild(QtWidgets.QDialog, "yts_huong_dan")
+        if bang is not None:
+            bang.hide()             # không che trang gõ mail
+        nut_moi.click()
+    nut.clicked.connect(dang_nhap_lai)
+    h.addWidget(chu, 1)
+    h.addWidget(nut)
+    dai.hide()
+    dem = {"n": 0, "da_mo": False}
+
+    def xem(noi_dung):
+        dem["n"] = dem["n"] + 1 if _la_trang_loi(noi_dung) else 0
+        if dem["n"] < 2:            # phải thấy 2 lần liền, tránh trang đang nạp dở
+            if dem["n"] == 0:
+                dai.hide()
+            return
+        co, nuoc = _duong_di(tk.id)[1], _nuoc_proxy(tk.id)
+        if not co:
+            chu.setText("Tài khoản này CHƯA có proxy. Dán proxy Mỹ vào ô Proxy dưới tên tài khoản, tắt app mở lại, "
+                        "rồi bấm nút bên phải để đăng nhập.")
+        elif nuoc and nuoc != "US":
+            chu.setText("Proxy đang ở nước %s. Nên đổi sang proxy Mỹ (US), tắt app mở lại, rồi bấm nút bên phải "
+                        "để đăng nhập." % nuoc)
+        else:
+            chu.setText("Muse không nhận phiên đăng nhập cũ. Bấm nút bên phải rồi gõ mail và mã ngay trong cửa sổ này. "
+                        "Bấm “Thử lại” không hết. Đăng nhập lại mà vẫn lỗi thì đổi proxy Mỹ khác.")
+        if not dai.isVisible():
+            _log("Trang Muse bao loi phien (%s), da hien huong dan." % (nuoc or "khong ro nuoc"))
+        dai.show()
+        if not dem["da_mo"]:        # tự bật bảng hướng dẫn một lần cho mỗi lần mở cửa sổ
+            dem["da_mo"] = True
+            _bang_huong_dan(cua)
+
+    gio = QtCore.QTimer(cua)
+    gio.timeout.connect(lambda: view.page().toPlainText(_bao_ve(xem)))
+    gio.start(2500)
+    return dai
 
 
 def _xoa_phien(view, url):
@@ -609,7 +727,9 @@ def _bat_tat_dang_nhap(account_id):
     cot = QtWidgets.QVBoxLayout(cua)
     cot.setContentsMargins(0, 0, 0, 0)
     cot.setSpacing(0)
-    cot.addWidget(_thanh_dang_nhap(view, tk, url))
+    thanh = _thanh_dang_nhap(view, tk, url)
+    cot.addWidget(thanh)
+    cot.addWidget(_bao_loi_phien(cua, view, tk, thanh.nut_moi))
     cot.addWidget(view, 1)
     view.load(QtCore.QUrl(url))
 
