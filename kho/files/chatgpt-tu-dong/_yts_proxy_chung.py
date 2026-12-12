@@ -149,7 +149,7 @@ def kiem(ma):
         return False
     try:
         kq = lam.kiem_muc(p)
-        moi = dict(tt="song", loi="", ip=kq["ip"], nuoc=kq["nuoc"], ten_nuoc=kq["ten_nuoc"],
+        moi = dict(tt="song", loi="", muse=cham(p) or p.get("muse", ""), ip=kq["ip"], nuoc=kq["nuoc"], ten_nuoc=kq["ten_nuoc"],
                    thanh_pho=kq.get("thanh_pho", ""), mui_gio=kq.get("mui_gio", ""))
     except Exception as e:
         moi = dict(tt="hong", loi=str(e)[:90])
@@ -159,6 +159,272 @@ def kiem(ma):
             q.update(moi, luc=time.time())
             _ghi()
     return moi["tt"] == "song"
+
+
+# ---------------------------------------------------------------- chấm proxy với chính Muse (12/12/2026)
+# Cùng một phiên đăng nhập, cùng lúc, chỉ khác proxy: có IP Muse cấp máy ("assigned"), có IP Muse từ chối
+# ("unavailable") → trang "Đã xảy ra lỗi". Kho tra IP không phân biệt được (đều ghi US), nên phải hỏi thẳng Muse
+# bằng một phiên đã đăng nhập trong app. Cookie chỉ giữ trong bộ nhớ, chỉ gửi tới muse.ai.
+_cookie = {}
+_su_kien = []
+_cham_luc = {}
+_UA = ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"]
+
+
+def _hoi_muse(p, cookie):
+    import ssl
+    s, _ = lam.mo_duong_ham(p, "muse.ai", 443)
+    try:
+        s.settimeout(25)
+        t = ssl.create_default_context().wrap_socket(s, server_hostname="muse.ai")
+        s = t
+        t.sendall(("GET /api/session HTTP/1.1\r\nHost: muse.ai\r\nUser-Agent: %s\r\nAccept: application/json\r\n"
+                   "Accept-Encoding: identity\r\nCookie: %s\r\nConnection: close\r\n\r\n" % (_UA[0], cookie)).encode("utf-8"))
+        b = b""
+        while len(b) < 200000:
+            k = t.recv(65536)
+            if not k:
+                break
+            b += k
+            if b'"status":"' in b and b"}" in b.partition(b'"status":"')[2]:
+                break
+    finally:
+        s.close()
+    if b'"status":"assigned"' in b:
+        return "nhan"
+    if b'"status":"unavailable"' in b:
+        return "tu_choi"
+    return ""
+
+
+def _cham_mot(p, ck):
+    chu = "; ".join("%s=%s" % x for x in ck.items())
+    kq = ""
+    for lan in range(2):
+        try:
+            kq = _hoi_muse(p, chu)
+        except Exception as e:
+            lam._log("cham proxy %s loi: %s" % (p.get("host"), str(e)[:80]))
+            return ""
+        if kq != "tu_choi":
+            return kq
+        if lan == 0:
+            time.sleep(1.5)         # "retryable": hỏi lại một lần cho chắc
+    return kq
+
+
+def cham(p, ma_tk=None):
+    """"nhan" / "tu_choi" / "" (chưa có tài khoản nào đăng nhập, hoặc Muse trả lời kiểu khác).
+    Muse xét theo CẶP tài khoản + IP: tài khoản lâu năm đi được nhiều IP hơn tài khoản mới. Có ma_tk thì hỏi bằng
+    đúng tài khoản đó; không thì một tài khoản bị từ chối là coi như proxy không dùng chung được."""
+    phien = [(t, dict(v)) for t, v in list(_cookie.items()) if v.get("hatch_sess")]
+    if ma_tk:
+        phien = [x for x in phien if ma_tk in x[0]]
+    kq = ""
+    for _t, ck in phien[:4]:
+        r = _cham_mot(p, ck)
+        if r == "tu_choi":
+            return r
+        kq = kq or r
+    return kq
+
+
+def _proxy_cua_tk(ma_tk):
+    """(proxy tài khoản đang đi, có phải proxy riêng không)"""
+    v = lam.doc_bang().get(ma_tk)
+    if isinstance(v, dict) and v.get("host"):
+        return v, True
+    return (_dang() if ap_cho("muse") else None), False
+
+
+def tu_cham(ma_tk):
+    """Vừa đăng nhập xong / vừa mở app: hỏi Muse có nhận proxy của tài khoản không; không thì tự sang cái được nhận."""
+    p, rieng = _proxy_cua_tk(ma_tk)
+    if not p:
+        return
+    dau = _ma(p)
+    nho = (dau, ma_tk)
+    cu = _cham_luc.get(nho)
+    if cu and time.time() - cu[0] < (600 if cu[1] == "nhan" else 20):
+        return
+    _cham_luc[nho] = (time.time(), "")
+    kq = cham(p, ma_tk)
+    _cham_luc[nho] = (time.time(), kq)
+    if not kq:
+        lam._log("Chua cham duoc proxy %s cho %s (phien dang nho: %s)" % (
+            p["host"], ma_tk, [(t, len(v), bool(v.get("hatch_sess"))) for t, v in _cookie.items()]))
+        return
+    _ghi_cham(ma_tk if rieng else None, dau, kq)
+    lam._log("Muse %s proxy %s" % ("NHAN" if kq == "nhan" else "TU CHOI", p["host"]))
+    if kq == "nhan":
+        return
+    moi = None
+    if not rieng or ap_cho("muse"):
+        moi = _tim_cai_muse_nhan(dau if not rieng else "")
+    if moi:
+        with _khoa:
+            if rieng or _nap()["dang"] == dau:
+                _nap()["dang"] = moi
+                _ghi()
+        lam._log("Da tu chuyen sang proxy %s (Muse nhan)." % moi.split(":")[0])
+        _su_kien.append(("doi", p["host"], moi.split(":")[0]))
+    else:
+        _su_kien.append(("tu_choi", p["host"], ""))
+
+
+def muon_vi_tu_choi(v):
+    """Proxy riêng bị Muse từ chối thì không làm gì được với nó: kho chung có cái Muse nhận là đi kho luôn."""
+    return bool(v.get("muse") == "tu_choi" and ap_cho("muse") and (_dang() or {}).get("muse") == "nhan")
+
+
+def _ghi_cham(ma_tk, dau, kq):
+    if ma_tk:
+        v = lam.doc_bang().get(ma_tk)
+        if isinstance(v, dict) and v.get("host") and _ma(v) == dau and v.get("muse") != kq:
+            lam.dat_proxy(ma_tk, dict(v, muse=kq))
+        return
+    with _khoa:
+        q = _tim(_nap(), dau)
+        if q is not None and q.get("muse") != kq:
+            q["muse"] = kq
+            _ghi()
+
+
+def _tim_cai_muse_nhan(tru):
+    with _khoa:
+        ds = [dict(q) for q in _nap()["ds"] if _ma(q) != tru]
+    ds.sort(key=lambda q: {"nhan": 0, "": 1}.get(q.get("muse") or "", 2))
+    for q in ds:
+        kq = cham(q)
+        if kq:
+            _ghi_cham(None, _ma(q), kq)
+        if kq == "nhan":
+            return _ma(q)
+    return None
+
+
+def _theo_cookie(profile, ten):
+    """Nhớ phiên Muse của từng tài khoản (trong bộ nhớ) để hỏi Muse; phiên vừa có/vừa đổi thì chấm proxy."""
+    ma_tk = ten.rsplit("_", 1)[-1].rsplit("-", 1)[-1]
+    giu = _cookie.setdefault(ten, {})
+
+    def ten_tk():
+        for a in _ds_tk():
+            if a and a in ten:
+                return a
+        return ma_tk
+
+    def them_ck(ck):
+        mien = ck.domain().lstrip(".")
+        if mien not in ("muse.ai", "www.muse.ai"):
+            return
+        n = bytes(ck.name()).decode("latin-1")
+        giu[n] = bytes(ck.value()).decode("latin-1")
+        if n == "hatch_sess":
+            t = threading.Timer(2.0, lambda: _an_toan(tu_cham, ten_tk()))
+            t.daemon = True
+            t.start()
+
+    def bo_ck(ck):
+        if ck.domain().lstrip(".") in ("muse.ai", "www.muse.ai"):
+            giu.pop(bytes(ck.name()).decode("latin-1"), None)
+
+    kho = profile.cookieStore()
+    kho.cookieAdded.connect(them_ck)
+    kho.cookieRemoved.connect(bo_ck)
+    profile._yts_theo = (kho, them_ck, bo_ck)
+    ua = profile.httpUserAgent()
+    if ua:
+        _UA[0] = ua
+    # Trình duyệt chỉ báo cookie MỚI; phiên có sẵn thì đọc thẳng từ tệp, ngay lúc này (trang nạp xong là tệp bị khoá).
+    giu.update(_doc_tep_cookie(profile.persistentStoragePath()))
+    if giu.get("hatch_sess"):
+        t = threading.Timer(6.0, lambda: _an_toan(tu_cham, ten_tk()))
+        t.daemon = True
+        t.start()
+
+
+def _doc_tep_cookie(thu_muc):
+    import sqlite3
+    tep = os.path.join(thu_muc or "", "Cookies")
+    if not thu_muc or not os.path.exists(tep):
+        return {}
+    try:
+        c = sqlite3.connect("file:%s?mode=ro&immutable=1" % tep.replace("\\", "/").replace("#", "%23"), uri=True, timeout=2)
+        try:
+            return {n: v for n, v in c.execute(
+                "select name, value from cookies where host_key in ('.muse.ai','muse.ai','.www.muse.ai','www.muse.ai')") if v}
+        finally:
+            c.close()
+    except Exception as e:
+        lam._log("doc phien muse loi: %r" % (e,))
+        return {}
+
+
+def _ds_tk():
+    try:
+        with open(os.path.join(lam._thu_muc_data(), "muse_accounts.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        ds = d.get("accounts", d) if isinstance(d, dict) else d
+        return [a.get("id") for a in ds if isinstance(a, dict)]
+    except Exception:
+        return []
+
+
+def _an_toan(ham, *a):
+    try:
+        ham(*a)
+    except Exception as e:
+        lam._log("%s loi: %r" % (ham.__name__, e))
+
+
+_canh_trang_bat = [None]
+
+
+def _bat_canh_trang():
+    """Luồng giao diện: nhận kết quả chấm → nạp lại trang Muse đang báo lỗi, hoặc báo cho người dùng đổi proxy."""
+    from PySide6 import QtCore, QtWidgets
+    app = QtWidgets.QApplication.instance()
+    if app is None or _canh_trang_bat[0] is not None:
+        return
+    gio = QtCore.QTimer(app)
+    gio.timeout.connect(lambda: _an_toan(_xu_ly_su_kien))
+    gio.start(1500)
+    _canh_trang_bat[0] = gio
+
+
+def _xu_ly_su_kien():
+    if not _su_kien:
+        return
+    loai, cu, moi = _su_kien.pop(0)
+    from PySide6 import QtCore, QtWidgets
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+    if loai == "doi":
+        def nap_lai():
+            import _yts_muse_song_song as ss
+            for w in QtWidgets.QApplication.allWidgets():
+                if isinstance(w, QWebEngineView) and "muse.ai" in w.url().host():
+                    w.page().toPlainText(lambda t, w=w: w.reload() if ss._la_trang_loi(t) else None)
+        QtCore.QTimer.singleShot(3500, nap_lai)     # chờ bộ định tuyến ngắt đường cũ
+        return
+    _hop_tu_choi(cu)
+
+
+def _hop_tu_choi(host):
+    from PySide6 import QtCore, QtWidgets
+    app = QtWidgets.QApplication.instance()
+    cu = getattr(app, "_yts_hop_tu_choi", None)
+    if cu is not None and cu.isVisible():
+        return
+    hop = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Warning, "Muse không nhận proxy này",
+                                "Proxy %s vẫn chạy, nhưng Muse từ chối IP này nên trang báo “Đã xảy ra lỗi”.\n\n"
+                                "Tài khoản của bạn không hỏng, đăng nhập lại cũng không hết.\n\n"
+                                "Cách sửa: vào Cài Đặt → Proxy, dán proxy Mỹ khác rồi bấm “Thêm và kiểm tra”. "
+                                "Dòng nào hiện “Muse nhận ✓” là dùng được. App tự chuyển sang dòng đó." % host,
+                                QtWidgets.QMessageBox.StandardButton.Ok, app.activeWindow())
+    hop.setWindowModality(QtCore.Qt.WindowModality.NonModal)
+    app._yts_hop_tu_choi = hop
+    hop.show()
 
 
 # ---------------------------------------------------------------- chọn proxy
@@ -199,7 +465,7 @@ def _xoay(ma_hong):
             return True                  # proxy vẫn sống: lỗi ở trang đích, không đổi
         with _khoa:
             ds = [dict(q) for q in _nap()["ds"] if _ma(q) != ma_hong and not _hong_moi(q)]
-        ds.sort(key=lambda q: not (p.get("nuoc") and q.get("nuoc") == p["nuoc"]))  # sort ổn định: giữ thứ tự danh sách
+        ds.sort(key=lambda q: q.get("muse") == "tu_choi" or not (p.get("nuoc") and q.get("nuoc") == p["nuoc"]))  # sort ổn định: giữ thứ tự danh sách
         for q in ds:
             if kiem(_ma(q)):
                 with _khoa:
@@ -284,6 +550,8 @@ def _noi(ma, host, cong):
     v = None if ma[0] == "@" else lam.doc_bang().get(ma)
     if isinstance(v, dict) and v.get("host"):
         muon = doc()["muon"] and ap_cho(khung)
+        if khung == "muse" and muon_vi_tu_choi(v):
+            return _noi_kho(host, cong)
         cu = _rieng_hong.get(ma)
         if not (muon and cu and cu[0] == _ma(v) and cu[2] and time.time() - cu[1] < _NGHI_HONG):
             try:
@@ -357,6 +625,9 @@ def va_identity(m):
         try:
             ten = profile.storageName() or ""
             if ten.startswith(("FootageFinderMuse", "FootageFinderMeta")):
+                if ten.startswith("FootageFinderMuse"):
+                    _theo_cookie(profile, ten)
+                    _bat_canh_trang()
                 if doc()["tat_webrtc"]:
                     _chen_js(profile, "yts_tat_webrtc",
                              "delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection;")
@@ -396,11 +667,28 @@ def _mo_ta(p, dang, kho_bat):
         return "✗ hỏng%s · %s" % (duoi, p.get("loi", "")), "#f87171"
     if p.get("nuoc") == "VN":
         return "✗ IP Việt Nam, Muse không mở ở đây", "#f87171"
+    if p.get("muse") == "tu_choi":
+        return "✗ Muse từ chối IP này, cần proxy khác" + duoi, "#f87171"
+    if p.get("tt"):
+        duoi += " · Muse nhận ✓" if p.get("muse") == "nhan" else " · chưa hỏi được Muse (cần 1 tài khoản đã đăng nhập)"
     if not p.get("tt"):
         return ("đang chọn" if dang else "dự phòng") + ", chưa thử" + duoi, "#9aa7bd"
     if dang and kho_bat:
         return "● đang dùng" + duoi, "#4ade80"
     return "dự phòng, chạy tốt" + duoi, "#9aa7bd"
+
+
+def _sau_kiem():
+    """Kiểm xong mà cái đang dùng bị Muse từ chối thì nhảy luôn sang cái được nhận."""
+    with _khoa:
+        k = _nap()
+        d = _tim(k, k["dang"])
+        tot = next((q for q in k["ds"] if q.get("muse") == "nhan" and q.get("tt") == "song"), None)
+        if d is None or tot is None or d.get("muse") != "tu_choi":
+            return
+        k["dang"] = _ma(tot)
+        _ghi()
+    _su_kien.append(("doi", d["host"], tot["host"]))
 
 
 def _ve_trang(trang_goc, tao_tick):
@@ -585,6 +873,7 @@ def _ve_trang(trang_goc, tao_tick):
         def mot(ma):
             try:
                 kiem(ma)
+                _sau_kiem()
             finally:
                 with _khoa:
                     tt["kiem"] -= 1

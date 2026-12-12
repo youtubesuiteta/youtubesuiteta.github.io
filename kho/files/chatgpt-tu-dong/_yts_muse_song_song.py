@@ -593,16 +593,35 @@ def _la_trang_loi(chu):
     return 0 < len(c) < 160 and any(x in c for x in _LOI_PHIEN)
 
 
-_HUONG_DAN = """<h2 style="color:#ffffff;margin:0 0 6px 0">Cách sửa lỗi đăng nhập Muse</h2>
-<p style="color:#9fb0d0;margin:0 0 10px 0">Dùng khi gặp “Đã xảy ra lỗi”, “Chưa đăng nhập” hoặc “chưa khả dụng ở khu vực”. Làm đúng thứ tự.</p>
-<p><b style="color:#7dd3fc">1. Kiểm proxy.</b> Thanh trên cùng cửa sổ này phải ghi <b>US</b> hoặc <b>United States</b>.
-Ghi nước khác hoặc “KHÔNG có proxy” thì dán proxy Mỹ vào ô <b>Proxy</b> ngay dưới tên tài khoản (trang Tài Khoản).</p>
-<p><b style="color:#7dd3fc">2. Vừa đổi proxy thì tắt hẳn app rồi mở lại.</b></p>
-<p><b style="color:#7dd3fc">3. Bấm 🌐 ở tài khoản → nút tím “Đăng nhập mới” → Yes.</b> Bấm “Thử lại” không hết lỗi, vì phiên cũ vẫn còn.</p>
-<p><b style="color:#7dd3fc">4. Gõ mail và mã ngay trong cửa sổ này.</b> Không đăng nhập ở Chrome thường rồi dán cookie sang.</p>
-<p><b style="color:#7dd3fc">5. Tạo thử 1 video.</b> Báo “khu vực” thì bấm dấu + mở đoạn chat mới rồi gửi lại.</p>
-<p style="color:#fcd34d"><b>Vẫn lỗi?</b> Trang hỏi mail không hiện: đổi proxy Mỹ khác. Đăng nhập xong mới lỗi: thử tài khoản khác với cùng proxy đó.
-Cả hai đều không được thì chụp cả màn hình app gửi quản lý.</p>"""
+_HUONG_DAN = """<h2 style="color:#ffffff;margin:0 0 6px 0">Cách sửa lỗi Muse</h2>
+<p style="color:#9fb0d0;margin:0 0 10px 0">Dùng khi gặp “Đã xảy ra lỗi”, “Chưa đăng nhập” hoặc “chưa khả dụng ở khu vực”.</p>
+<p><b style="color:#7dd3fc">1. Xem proxy có được Muse nhận không.</b> Vào <b>Cài Đặt → Proxy</b>, bấm <b>Kiểm tra proxy</b>.
+Proxy ghi nước Mỹ vẫn có thể bị Muse từ chối.</p>
+<p><b style="color:#7dd3fc">2. Hiện “Muse từ chối” thì dán proxy Mỹ khác</b> vào ô Thêm proxy rồi bấm <b>Thêm và kiểm tra</b>.
+Dòng nào hiện <b style="color:#4ade80">“Muse nhận ✓”</b> là dùng được, app tự chuyển sang dòng đó. Tài khoản không hỏng, không cần đăng nhập lại.</p>
+<p><b style="color:#7dd3fc">3. Proxy được nhận mà vẫn lỗi:</b> trang Tài Khoản → 🌐 → nút tím <b>“Đăng nhập mới”</b>,
+gõ mail và mã ngay trong cửa sổ đó. Không dán cookie từ Chrome thường.</p>
+<p><b style="color:#7dd3fc">4. Báo “khu vực” khi tạo video:</b> bấm dấu + mở đoạn chat mới rồi gửi lại. Vẫn báo thì làm bước 3, lúc proxy đang “Muse nhận ✓”.</p>
+<p style="color:#fcd34d"><b>Vẫn lỗi?</b> Chụp cả màn hình trang Cài Đặt → Proxy gửi quản lý.</p>"""
+
+
+def _muse_tu_choi(account_id):
+    """Proxy tài khoản đang đi có bị Muse từ chối IP không (kết quả chấm gần nhất)."""
+    try:
+        import _yts_proxy_chung as ch
+        p, _rieng = ch._proxy_cua_tk(account_id)
+        return bool(p) and p.get("muse") == "tu_choi"
+    except Exception:
+        return False
+
+
+def _cham_lai(account_id):
+    try:
+        import threading
+        import _yts_proxy_chung as ch
+        threading.Thread(target=ch._an_toan, args=(ch.tu_cham, account_id), daemon=True).start()
+    except Exception as exc:
+        _log("cham lai loi: %r" % (exc,))
 
 
 def _bang_huong_dan(cua):
@@ -661,11 +680,18 @@ def _bao_loi_phien(cua, view, tk, nut_moi):
                 dai.hide()
             return
         co, nuoc = _duong_di(tk.id)[1], _nuoc_proxy(tk.id)
-        if not co:
-            chu.setText("Tài khoản này CHƯA có proxy. Dán proxy Mỹ vào ô Proxy dưới tên tài khoản, tắt app mở lại, "
+        if dem["n"] % 12 == 2:      # hỏi Muse xem có phải do proxy; được nhận cái khác thì app tự chuyển
+            _cham_lai(tk.id)
+        bi_chan = _muse_tu_choi(tk.id)
+        nut.setVisible(not bi_chan)
+        if bi_chan:
+            chu.setText("Muse TỪ CHỐI IP của proxy này. Tài khoản không hỏng, đăng nhập lại cũng không hết. "
+                        "Vào Cài Đặt → Proxy, dán proxy Mỹ khác, dòng nào hiện “Muse nhận ✓” là dùng được.")
+        elif not co:
+            chu.setText("Tài khoản này CHƯA có proxy. Dán proxy Mỹ vào ô Proxy dưới tên tài khoản, "
                         "rồi bấm nút bên phải để đăng nhập.")
         elif nuoc and nuoc != "US":
-            chu.setText("Proxy đang ở nước %s. Nên đổi sang proxy Mỹ (US), tắt app mở lại, rồi bấm nút bên phải "
+            chu.setText("Proxy đang ở nước %s. Nên đổi sang proxy Mỹ (US), rồi bấm nút bên phải "
                         "để đăng nhập." % nuoc)
         else:
             chu.setText("Muse không nhận phiên đăng nhập cũ. Bấm nút bên phải rồi gõ mail và mã ngay trong cửa sổ này. "
@@ -673,7 +699,7 @@ def _bao_loi_phien(cua, view, tk, nut_moi):
         if not dai.isVisible():
             _log("Trang Muse bao loi phien (%s), da hien huong dan." % (nuoc or "khong ro nuoc"))
         dai.show()
-        if not dem["da_mo"]:        # tự bật bảng hướng dẫn một lần cho mỗi lần mở cửa sổ
+        if not dem["da_mo"] and dem["n"] >= 5:        # tự bật bảng hướng dẫn một lần cho mỗi lần mở cửa sổ
             dem["da_mo"] = True
             _bang_huong_dan(cua)
 

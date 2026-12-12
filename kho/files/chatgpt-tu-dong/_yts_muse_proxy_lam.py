@@ -248,7 +248,7 @@ def kiem_muc(q):
             "thanh_pho": j.get("city", ""), "mui_gio": j.get("timezone", "")}
 
 
-def kiem_proxy(chu):
+def kiem_proxy(chu, ma_tk=None):
     """Thử proxy: trả dict (đã có 'loai' tự dò nếu người dùng không ghi) + ip + nước. Lỗi thì raise."""
     p = phan_tich(chu)
     cac_loai = [p["loai"]] if p["loai"] else ["http", "socks5"]
@@ -273,7 +273,8 @@ def kiem_proxy(chu):
             j = json.loads(than[than.find(b"{"):than.rfind(b"}") + 1].decode("utf-8"))
             if j.get("status") != "success":
                 raise OSError("không đọc được IP")
-            return dict(q, ip=j.get("query", ""), nuoc=j.get("countryCode", ""), ten_nuoc=j.get("country", ""))
+            ch = _chung()
+            return dict(q, muse=ch.cham(q, ma_tk) if ch else "", ip=j.get("query", ""), nuoc=j.get("countryCode", ""), ten_nuoc=j.get("country", ""))
         except Exception as e:
             loi = e
     raise OSError(str(loi) or "proxy không chạy")
@@ -326,6 +327,8 @@ def _khoa_duong(ma):
     if not ma or ma == "-":
         return "hoi" if _co_proxy_tk() else "thang"
     v = None if ma[0] == "@" else doc_bang().get(ma)
+    if isinstance(v, dict) and v.get("host") and ma != "@meta" and ch is not None and ch.muon_vi_tu_choi(v):
+        v = None                    # Muse từ chối proxy riêng: mượn kho chung
     if isinstance(v, dict) and v.get("host"):
         return "rieng %s:%s:%s:%s" % (v["host"], v.get("cong"), v.get("nguoi", ""), v.get("mk", ""))
     if ch is not None and ch.ap_cho("meta" if ma == "@meta" else "muse"):
@@ -613,6 +616,10 @@ def _mo_ta(v):
         return "chưa kiểm", "#98a0b8"
     if v["nuoc"] == "VN":
         return "✗ IP Việt Nam %s — Muse chặn" % v.get("ip", ""), "#ff6b6b"
+    if v.get("muse") == "tu_choi":
+        return "✗ Muse từ chối IP này, đổi proxy khác", "#ff6b6b"
+    if v.get("muse") == "nhan":
+        return "✓ %s · %s · Muse nhận" % (v["nuoc"], v.get("ip", "")), "#3fb950"
     if v["nuoc"] in NUOC_CO_MUSE:
         return "✓ %s · %s" % (v["nuoc"], v.get("ip", "")), "#3fb950"
     return "⚠ %s · %s — nước này chưa chắc có Muse" % (v["nuoc"], v.get("ip", "")), "#f5b041"
@@ -690,7 +697,7 @@ def _ve_o_proxy(panel, view):
 
             def _nen():
                 try:
-                    kq = kiem_proxy(chu_moi)
+                    kq = kiem_proxy(chu_moi, ma)
                     kq["proxy"] = chu_moi
                 except Exception as e:
                     p = phan_tich(chu_moi)
