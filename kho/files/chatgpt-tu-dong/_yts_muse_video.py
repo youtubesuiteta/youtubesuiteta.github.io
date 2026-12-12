@@ -32,16 +32,33 @@ const __lay = (w) => {
     try {
       await __dong();
       w.click();
-      let src = "";
-      for (let i = 0; i < 80 && !src; i++) {
+      // Có tài khoản: khung xem đưa ảnh động xem trước (webp) trước, file video thật tới sau → chỉ nhận đúng video.
+      let b = null; const daXem = new Set(); let nhatKy = "";
+      for (let i = 0; i < 90 && !b; i++) {
         await __cho(500);
         const k = __khungXem()[0];
-        const v = k && k.querySelector("video");
-        src = k ? k.getAttribute("data-hatch-video-src") || (v && (v.currentSrc || v.src)) || "" : "";
+        const goc = (k && k.closest('[role="dialog"]')) || k;
+        const ds = k ? [k.getAttribute("data-hatch-video-src")] : [];
+        if (goc) for (const v of goc.querySelectorAll("video, video source")) ds.push(v.currentSrc, v.src);
+        for (const s of ds) {
+          if (!s || daXem.has(s)) continue;
+          daXem.add(s);
+          try {
+            const x = await (await fetch(s)).blob();
+            const h = new Uint8Array(await x.slice(0, 12).arrayBuffer());
+            const mp4 = h[4] === 0x66 && h[5] === 0x74 && h[6] === 0x79 && h[7] === 0x70;
+            const webm = h[0] === 0x1a && h[1] === 0x45 && h[2] === 0xdf && h[3] === 0xa3;
+            nhatKy += " [" + s.slice(0, 5) + " " + x.type + " " + x.size + "]";
+            if ((mp4 || webm) && x.size >= 20000) { b = x; break; }
+          } catch (e) { nhatKy += " [" + s.slice(0, 5) + " " + e + "]"; }
+        }
+        if (!b && i === 16 && goc) {           // vẫn chỉ là ảnh xem trước: bấm phát
+          const phat = [...goc.querySelectorAll("button,[role=button]")].find((n) => /phát|play/i.test(n.getAttribute("aria-label") || ""));
+          nhatKy += " nut:" + [...goc.querySelectorAll("button,[role=button]")].map((n) => n.getAttribute("aria-label") || n.innerText).join(",").slice(0, 200);
+          (phat || k).click();
+        }
       }
-      if (!src) throw new Error("khung xem chua co file");
-      const b = await (await fetch(src)).blob();
-      if (b.size < 20000) throw new Error("file qua nho " + b.size);
+      if (!b) { console.error("[YTS] chua lay duoc video:" + nhatKy); throw new Error("khung xem chua co file"); }
       o.url = URL.createObjectURL(b);
       o.co = b.size;
     } catch (e) { o.loi = String((e && e.message) || e); }
