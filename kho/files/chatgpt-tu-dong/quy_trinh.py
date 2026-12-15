@@ -222,6 +222,199 @@ def tep_cua(ten: str, kq: dict, ma: str):
     return tep if tep.is_file() else None
 
 
+def do_dai(tep: Path) -> float:
+    """Số giây của clip (0 nếu không đo được)."""
+    try:
+        r = subprocess.run([shutil.which("ffprobe") or "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                            "-of", "csv=p=0", str(tep)], capture_output=True, creationflags=KHONG_CUA_SO, timeout=60)
+        return round(float(r.stdout.strip()), 2)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0
+
+
+def nhan_tu_may(ten: str, ma: str, duong: str) -> None:
+    """Footage thật theo đường dẫn trên máy (tệp nặng): nối cứng nếu cùng ổ, khác ổ thì chép. Không đụng tệp gốc."""
+    goc = Path(duong.strip().strip('"'))
+    if goc.suffix.lower() not in DUOI_PHIM:
+        raise Loi("Chỉ nhận clip MP4, MOV, WEBM.")
+    if not goc.is_absolute() or not goc.is_file():
+        raise Loi("Không thấy tệp: %s" % goc)
+    ten_tep = ten_tep_moi(ma, goc.suffix.lower())
+    dich = thu_muc_bang(ten) / "tep" / ten_tep
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(goc, dich)
+    except OSError:
+        shutil.copyfile(goc, dich)
+    dat_ket_qua(ten, ma, tep=ten_tep, trang_thai="xong", loi="", dai=do_dai(dich))
+
+
+def doan_cat(nut: dict, dai: float) -> tuple:
+    """(giây bắt đầu, số giây) của ô Footage thật."""
+    def so(v):
+        try:
+            return float(str(v).replace(",", "."))
+        except (TypeError, ValueError):
+            return 0.0
+    tu, den = so(nut.get("tu")), so(nut.get("den")) or dai
+    if dai:
+        den = min(den, dai)
+    if tu < 0 or den - tu < 0.1:
+        raise Loi("Ô “%s”: giây kết thúc phải lớn hơn giây bắt đầu và nằm trong clip (clip dài %.1f giây)."
+                  % (nut.get("ten", ""), dai))
+    return tu, den - tu
+
+
+def toc_do(nut: dict) -> float:
+    try:
+        return min(4.0, max(0.25, float(nut.get("toc") or 1)))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+KHUNG_CHONG = 15   # chuyển cảnh nửa giây
+VI_TRI_CHU = {"duoi": ("(w-text_w)/2", "h*0.9-text_h"), "duoi-trai": ("w*0.06", "h*0.9-text_h"), "giua": ("(w-text_w)/2", "(h-text_h)/2"),
+              "tren": ("(w-text_w)/2", "h*0.1"), "tren-trai": ("w*0.06", "h*0.1")}
+
+
+def loc_cuoi(nut: dict, n: int, rong: int, cao: int, tam: Path, i: int) -> str:
+    """Sau khi đã cắt đúng n khung: zoom chậm, chữ trên hình, mờ từ / về đen."""
+    ra = ""
+    if nut.get("zoom") in ("vao", "ra"):
+        tien = "on/%d" % max(1, n - 1)
+        z = "1+0.15*%s" % tien if nut["zoom"] == "vao" else "1.15-0.15*%s" % tien
+        ra += ",scale=%d:%d,zoompan=z='%s':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=%dx%d:fps=30" % (rong * 2, cao * 2, z, rong, cao)
+    chu = str(nut.get("chu_hinh") or "").strip()
+    if chu:
+        phong = tam / "chu.ttf"
+        if not phong.is_file():
+            shutil.copyfile(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "segoeuib.ttf", phong)
+        (tam / ("chu%d.txt" % i)).write_text(chu, encoding="utf-8")
+        x, y = VI_TRI_CHU.get(nut.get("chu_vt"), VI_TRI_CHU["duoi"])
+        co = {"nho": 0.045, "to": 0.11}.get(nut.get("chu_co"), 0.07)
+        ra += (",drawtext=fontfile=chu.ttf:textfile=chu%d.txt:expansion=none:fontsize=%d:fontcolor=%s:borderw=%d:bordercolor=black@0.75:x=%s:y=%s"
+               % (i, cao * co, "0xFFD54A" if nut.get("chu_mau") == "vang" else "white", max(2, cao // 270), x, y))
+        try:
+            giay = float(str(nut.get("chu_giay") or 0).replace(",", "."))
+        except ValueError:
+            giay = 0
+        if giay > 0:
+            ra += ":enable='lt(t,%.2f)'" % giay
+    m = min(KHUNG_CHONG, n // 2)
+    if nut.get("vao") == "den":
+        ra += ",fade=t=in:s=0:n=%d" % m
+    if nut.get("ra") == "den":
+        ra += ",fade=t=out:s=%d:n=%d" % (n - m, m)
+    return ra
+
+
+def so_khung(tep: Path) -> int:
+    r = subprocess.run([shutil.which("ffprobe") or "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=nb_frames",
+                        "-of", "csv=p=0", str(tep)], capture_output=True, creationflags=KHONG_CUA_SO)
+    return int(r.stdout.strip().strip(b",") or 0)
+
+
+def loc_mau(nut: dict) -> str:
+    """Lật ngang + màu. Thang -50..50, cùng công thức với phần xem thử trên trang."""
+    ra = "hflip," if nut.get("lat") else ""
+    m = nut.get("mau") or {}
+
+    def so(k):
+        try:
+            return max(-50.0, min(50.0, float(m.get(k) or 0))) / 100
+        except (TypeError, ValueError):
+            return 0.0
+    sang, am = 1 + so("sang"), so("am") * 0.4
+    if sang != 1 or am:
+        ra += "format=gbrp,colorchannelmixer=rr=%.4f:gg=%.4f:bb=%.4f,format=yuv420p," % (sang * (1 + am), sang, sang * (1 - am))
+    if so("toi") or so("vsang"):
+        ra += "curves=all='0/0 0.25/%.3f 0.5/0.5 0.75/%.3f 1/1'," % (0.25 + so("toi") * 0.3, 0.75 + so("vsang") * 0.3)
+    if so("tuong") or so("dam"):
+        ra += "eq=contrast=%.3f:saturation=%.3f," % (1 + so("tuong"), 1 + so("dam"))
+    if so("net"):
+        ra += "unsharp=5:5:%.2f:5:5:0," % (so("net") * 3)   # âm = làm mịn
+    return ra
+
+
+def am_luong(nut: dict) -> float:
+    try:
+        return max(0.0, min(2.0, float(nut.get("am_luong", 100)) / 100))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def _vung(v: dict):
+    """Vùng chữ nhật theo tỉ lệ khung gốc (0..1), kẹp trong khung; quá nhỏ thì bỏ."""
+    try:
+        x, y = (min(1.0, max(0.0, float(v[k]))) for k in ("x", "y"))
+        w, c = min(float(v["w"]), 1 - x), min(float(v["h"]), 1 - y)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (x, y, w, c) if w >= 0.01 and c >= 0.01 else None
+
+
+def co_khung(tep: Path) -> tuple:
+    """(rộng, cao) lúc hiện hình, đã tính clip quay dọc bằng điện thoại."""
+    r = subprocess.run([shutil.which("ffprobe") or "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=width,height:stream_side_data=rotation", "-of", "json", str(tep)], capture_output=True, creationflags=KHONG_CUA_SO)
+    s = json.loads(r.stdout)["streams"][0]
+    xoay = next((abs(int(d["rotation"])) for d in s.get("side_data_list", []) if "rotation" in d), 0)
+    return (s["height"], s["width"]) if xoay % 180 == 90 else (s["width"], s["height"])
+
+
+def mat_na(cac_vung: list, rong: int, cao: int) -> bytes:
+    """Ảnh xám PGM: trắng ở trong các hình cần mờ. Mỗi hình là một đa giác (điểm theo tỉ lệ khung, 0..1)."""
+    anh = bytearray(rong * cao)
+    for v in cac_vung:
+        diem = []
+        for p in (v.get("diem") or [])[:600]:
+            try:
+                diem.append((float(p[0]) * rong, float(p[1]) * cao))
+            except (TypeError, ValueError, IndexError):
+                pass
+        if len(diem) < 3:
+            vung = _vung(v)
+            if not vung:
+                continue
+            x, y, w, c = vung
+            diem = [(a * rong, b * cao) for a, b in ((x, y), (x + w, y), (x + w, y + c), (x, y + c))]
+        canh = list(zip(diem, diem[1:] + diem[:1]))
+        for hang in range(cao):
+            yy, cat = hang + 0.5, []
+            for (x1, y1), (x2, y2) in canh:
+                if (y1 <= yy) != (y2 <= yy):
+                    cat.append((x1 + (yy - y1) * (x2 - x1) / (y2 - y1), 1 if y2 > y1 else -1))
+            cat.sort()
+            vong = 0   # đếm vòng: nét vẽ tay tự cắt nhau không bị thủng ở giữa
+            for (xa, h), (xb, _) in zip(cat, cat[1:]):
+                vong += h
+                if vong:
+                    a, b = max(0, round(xa)), min(rong, round(xb))
+                    if b > a:
+                        anh[hang * rong + a:hang * rong + b] = b"\xff" * (b - a)
+    return b"P5 %d %d 255\n" % (rong, cao) + bytes(anh)
+
+
+def loc_che(nut: dict, chong_rung: str, tep: Path, tam: Path, i: int) -> str:
+    """Bộ lọc ffmpeg: làm mờ các vùng trên khung gốc (viền mềm), rồi mới cắt khung."""
+    ra = ""
+    if nut.get("che"):
+        rong, cao = co_khung(tep)
+        nho = 640 / max(rong, cao)
+        (tam / ("che%d.pgm" % i)).write_bytes(mat_na(nut["che"], max(2, round(rong * nho)), max(2, round(cao * nho))))
+        try:
+            mo = max(5.0, min(80.0, float(nut.get("do_mo") or 28)))
+        except (TypeError, ValueError):
+            mo = 28.0
+        ra += ("format=gbrp,split[cg][cm];[cm]gblur=sigma=%.1f:steps=3[cn];movie=che%d.pgm,format=gray,gblur=sigma=2,scale=%d:%d,format=gbrp[ck];"
+               "[cg][cn][ck]maskedmerge,format=yuv420p," % (mo * cao / 1080, i, rong, cao))
+    ra += chong_rung   # sau khi che (logo còn đứng yên), trước khi cắt khung
+    vung = _vung(nut.get("cat_khung") or {})
+    if vung:
+        ra += "crop=iw*%.4f:ih*%.4f:iw*%.4f:ih*%.4f," % (vung[2], vung[3], vung[0], vung[1])
+    return ra
+
+
 def ten_tep_moi(ma: str, duoi: str) -> str:
     ma = re.sub(r"\W", "", ma)[:24] or "o"
     return "%s-%d%s" % (ma, int(time.time() * 1000), duoi)
@@ -238,7 +431,7 @@ def nhan_tep(ten: str, ma: str, du_lieu_url: str) -> None:
     dich = thu_muc_bang(ten) / "tep" / ten_tep
     dich.parent.mkdir(parents=True, exist_ok=True)
     dich.write_bytes(base64.b64decode(b64))
-    dat_ket_qua(ten, ma, tep=ten_tep, trang_thai="xong", loi="")
+    dat_ket_qua(ten, ma, tep=ten_tep, trang_thai="xong", loi="", dai=do_dai(dich) if duoi in DUOI_PHIM else 0)
 
 
 # --------------------------------------------------------------------------- gọi app và công cụ ChatGPT
@@ -382,21 +575,63 @@ def lenh_video(bang: dict, nut: dict, kem_thong_so: bool = True) -> str:
 
 
 # --------------------------------------------------------------------------- máy chạy (một luồng, theo hàng đợi)
+_khoa_chatgpt = threading.Lock()     # ChatGPT và GenSuite mỗi lúc chỉ làm một lượt: các phim chờ nhau ở đúng chỗ này
+_khoa_gensuite = threading.Lock()
+_khoa_ghep = threading.Semaphore(2)  # tối đa 2 phim ghép cùng lúc cho máy khỏi đứng
+_khoa_giong = {}                     # mã tài khoản AI84 -> khoá
+
+
 class May:
-    def __init__(self):
+    """Hàng chờ của MỘT bảng (một phim). Mỗi phim một máy riêng nên nhiều phim chạy cùng lúc (13/12/2026)."""
+
+    def __init__(self, ten=""):
+        self.ten = ten
         self.hang = []          # (bảng, mã ô)
         self.dung = threading.Event()
+        self.da_bo = False      # đã bỏ xong cảnh chờ sau khi bấm Dừng (chỉ còn đợi cảnh Muse đang tạo dở)
         self.chay = False
         self.bao = ""
+        self.hang_giong = []    # giọng đọc chạy làn riêng, không đợi Muse tạo cảnh của chính phim này
+        self.chay_giong = False
+
+    @property
+    def ban(self) -> bool:
+        return self.chay or self.chay_giong
+
+    def _vong_giong(self) -> None:
+        while True:
+            with _khoa:
+                if not self.hang_giong or self.dung.is_set():
+                    self.chay_giong = False
+                    return
+                ten, ma = self.hang_giong.pop(0)
+            try:
+                bang = doc_json(thu_muc_bang(ten) / "bang.json", {})
+                self._giong(ten, bang, next(n for n in bang.get("o", []) if n["id"] == ma))
+            except Exception as exc:  # noqa: BLE001
+                try:
+                    dat_ket_qua(ten, ma, **({"trang_thai": "đã dừng", "loi": ""} if str(exc) == "Đã dừng."
+                                            else {"trang_thai": "lỗi", "loi": str(exc) or "Ô giọng đã bị xoá."}))
+                except Exception:  # noqa: BLE001
+                    pass
 
     def them(self, ten: str, cac_ma: list, lam_lai: bool) -> int:
+        for _ in range(20):     # vừa bấm Dừng xong bấm Chạy: đợi lượt cũ bỏ xong hàng chờ đã
+            if not (self.chay and self.dung.is_set()) or self.da_bo:
+                break
+            time.sleep(0.5)
+        else:
+            raise Loi("Phim này đang dừng dở, đợi vài giây rồi bấm lại.")
+        self.dung.clear()
         bang = doc_json(thu_muc_bang(ten) / "bang.json", {})
         o = {n["id"]: n for n in bang.get("o", [])}
         kq = ket_qua(ten)
         them = []
         for ma in cac_ma:
+            if self.ban and (kq.get(ma) or {}).get("trang_thai") and kq[ma]["trang_thai"] not in CON_DO:
+                continue        # ô này đang làm rồi
             n = o.get(ma)
-            if not n or n["loai"] not in ("anh", "video", "giong", "ghep") or (ten, ma) in self.hang:
+            if not n or n["loai"] not in ("anh", "video", "giong", "ghep") or (ten, ma) in self.hang + self.hang_giong:
                 continue
             if not lam_lai:
                 # Chạy tất cả: bỏ ô đã có kết quả và ô còn trống mô tả.
@@ -418,20 +653,24 @@ class May:
         them.sort(key=bac)
         with _khoa:
             for ma in them:
-                self.hang.append((ten, ma))
+                (self.hang_giong if o[ma]["loai"] == "giong" else self.hang).append((ten, ma))
                 dat_ket_qua(ten, ma, trang_thai="chờ lượt", loi="")
-            if them and not self.chay:
+            if self.hang_giong and not self.chay_giong:
+                self.chay_giong = True
+                threading.Thread(target=self._vong_giong, daemon=True).start()
+            if self.hang and not self.chay:
                 self.chay = True
-                self.dung.clear()
+                self.da_bo = False
                 threading.Thread(target=self._vong, daemon=True).start()
         return len(them)
 
     def dung_lai(self) -> None:
         self.dung.set()
         with _khoa:
-            for ten, ma in self.hang:
+            for ten, ma in self.hang + self.hang_giong:
                 dat_ket_qua(ten, ma, trang_thai="đã dừng", loi="")
             self.hang.clear()
+            self.hang_giong.clear()
 
     def _lay(self):
         with _khoa:
@@ -485,19 +724,35 @@ class May:
                 elif loai == "giong":
                     self._giong(ten, bang, nhom[0])
                 elif loai == "ghep":
-                    self._ghep(ten, bang, nhom[0])
+                    while self.chay_giong:      # ghép sau khi giọng của phim này thu xong
+                        self._kiem_dung()
+                        time.sleep(1)
+                    khoa = self._giu(_khoa_ghep, "Chờ phim khác ghép xong…")
+                    try:
+                        self._ghep(ten, bang, nhom[0])
+                    finally:
+                        khoa.release()
             except Exception as exc:  # noqa: BLE001 — một ô lỗi không được làm đứng cả hàng
                 try:
                     kq = ket_qua(ten)
                     for n in nhom:
                         if (kq.get(n["id"]) or {}).get("trang_thai") != "xong":
-                            dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi=str(exc))
+                            dat_ket_qua(ten, n["id"], **({"trang_thai": "đã dừng", "loi": ""} if str(exc) == "Đã dừng."
+                                                        else {"trang_thai": "lỗi", "loi": str(exc)}))
                 except Exception:  # noqa: BLE001
                     pass
 
     def _kiem_dung(self):
         if self.dung.is_set():
             raise Loi("Đã dừng.")
+
+    def _giu(self, khoa, bao):
+        """Chờ tới lượt dùng chung một công cụ; bấm Dừng thì thôi chờ."""
+        while not khoa.acquire(timeout=1):
+            self._kiem_dung()
+            self.bao = bao
+        self.bao = ""
+        return khoa
 
     def _anh(self, ten, bang, nut):
         ma = nut["id"]
@@ -515,6 +770,17 @@ class May:
                 if not tep:
                     raise Loi("Ảnh nguồn '%s' chưa có." % n.get("ten", ""))
                 tham_chieu.append(str(tep))
+        khoa = self._giu(_khoa_chatgpt, "ChatGPT đang vẽ cho phim khác, chờ tới lượt…")
+        try:
+            anh = self._ve_chatgpt(ten, ma, lenh, tham_chieu)
+        finally:
+            khoa.release()
+        ten_tep = ten_tep_moi(ma, Path(anh[0]).suffix)
+        (thu_muc_bang(ten) / "tep").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(anh[0], thu_muc_bang(ten) / "tep" / ten_tep)
+        dat_ket_qua(ten, ma, tep=ten_tep, trang_thai="xong", loi="")
+
+    def _ve_chatgpt(self, ten, ma, lenh, tham_chieu):
         dat_ket_qua(ten, ma, trang_thai="đang vẽ (ChatGPT)", loi="")
         bat_cong_cu_chatgpt()
         tra = goi(API_CHATGPT + "/chay", {"prompts": [lenh], "tep": tham_chieu, "che_do": "anh"})
@@ -537,10 +803,7 @@ class May:
         anh = [a for a in v.get("anh") or [] if os.path.isfile(a)]
         if not anh:
             raise Loi(v.get("loi") or tt.get("loi") or "ChatGPT không trả ảnh.")
-        ten_tep = ten_tep_moi(ma, Path(anh[0]).suffix)
-        (thu_muc_bang(ten) / "tep").mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(anh[0], thu_muc_bang(ten) / "tep" / ten_tep)
-        dat_ket_qua(ten, ma, tep=ten_tep, trang_thai="xong", loi="")
+        return anh
 
     def _giong(self, ten, bang, nut):
         ma = nut["id"]
@@ -548,11 +811,31 @@ class May:
         loi = "\n\n".join(p.strip() for p in phan if p.strip())
         if not loi:
             raise Loi("Ô giọng đọc chưa có lời.")
-        dat_ket_qua(ten, ma, trang_thai="AI84 đang đọc", loi="")
         ten_tep = ten_tep_moi(ma, ".mp3")
         (thu_muc_bang(ten) / "tep").mkdir(parents=True, exist_ok=True)
         import ai84_doc  # chỉ nạp khi cần (dùng thư viện điều khiển Chrome)
-        ai84_doc.doc(loi, nut.get("giong") or ai84_doc.GIONG_MAC_DINH, thu_muc_bang(ten) / "tep" / ten_tep)
+        chon = cau_hinh(ten).get("giong") or ""
+        tk = [t["id"] for t in ds_giong() if t["dung"]]
+        if chon and chon in tk:
+            tk = [chon]
+        if not tk:
+            raise Loi("Chưa có tài khoản AI84 nào đăng nhập trong app.")
+        khoa = None
+        while khoa is None:      # tài khoản nào rảnh trước thì dùng
+            self._kiem_dung()
+            for t in tk:
+                k = _khoa_giong.setdefault(t, threading.Lock())
+                if k.acquire(blocking=False):
+                    khoa, dung = k, t
+                    break
+            else:
+                dat_ket_qua(ten, ma, trang_thai="chờ tài khoản giọng", loi="")
+                time.sleep(2)
+        try:
+            dat_ket_qua(ten, ma, trang_thai="AI84 đang đọc", loi="")
+            ai84_doc.doc(loi, nut.get("giong") or ai84_doc.GIONG_MAC_DINH, thu_muc_bang(ten) / "tep" / ten_tep, tk_id=dung)
+        finally:
+            khoa.release()
         dat_ket_qua(ten, ma, tep=ten_tep, trang_thai="xong", loi="")
 
     def _anh_tham_chieu(self, ten, bang, nut, kq):
@@ -575,6 +858,13 @@ class May:
         return ra[:6]
 
     def _gensuite(self, ten, bang, nhom, la_anh=False):
+        khoa = self._giu(_khoa_gensuite, "GenSuite đang làm cho phim khác, chờ tới lượt…")
+        try:
+            self._gensuite_that(ten, bang, nhom, la_anh)
+        finally:
+            khoa.release()
+
+    def _gensuite_that(self, ten, bang, nhom, la_anh=False):
         """Tạo clip / ảnh bằng GenSuite (gensuite.site) qua Chrome riêng của tài khoản GenSuite — 11/12/2026.
         Mỗi ô một việc; gửi dần theo số chỗ GenSuite cho phép, xong việc nào tải về việc đó. Mỗi việc TRỪ CREDIT."""
         cho = []   # [ô, lệnh, ảnh tham chiếu (đường dẫn)]
@@ -684,55 +974,62 @@ class May:
                 kiem_mo_hinh(bang, n)
                 lenh = lenh_anh(bang, n) if la_anh else lenh_video(bang, n)
                 anh = self._anh_tham_chieu(ten, bang, n, ket_qua(ten)) if dinh and _may_cua(bang, n) == "muse" else []
-                if anh and len(chuan_chu(n.get("chu", ""))) >= 30:
+                if anh:
                     lenh = chuan_chu(lenh + " The attached images are reference sheets for the animals and places above: "
                                      "copy their look exactly, but never show the sheet layout itself.")
-                    danh_sach_anh.append({"chua": chuan_chu(n.get("chu", "")), "anh": anh})
+                    danh_sach_anh.append({"chua": lenh, "anh": anh})
                 cho.setdefault(lenh, []).append(n["id"])
                 dat_ket_qua(ten, n["id"], trang_thai="chờ Muse", loi="")
             except Loi as exc:
                 dat_ket_qua(ten, n["id"], trang_thai="lỗi", loi=str(exc))
         if not cho:
             return
-        ghi_json(APP_DIR / "data" / "anh_dinh_kem.json", danh_sach_anh)
-        # App đang tạo việc khác thì đợi tới lượt, không chen ngang.
+        them_anh_dinh_kem(danh_sach_anh, list(cho))
+        # App nhận thêm cảnh cả khi đang tạo cho phim khác; chỉ phải chờ khi app đang bận việc không đi qua bảng.
         while True:
             self._kiem_dung()
-            may = _may_cua(bang, nhom[0])
-            dang_chon = ((goi(API_APP + "/trang-thai", khoa_api=True, cho=30).get("video") or {}).get("dich_vu"))
-            cung_may = dang_chon == may
-            tra = goi(API_APP + "/video/them-prompt", {"prompts": list(cho), "chay": cung_may}, khoa_api=True)
-            if tra.get("ok") and not cung_may:
-                bat = goi(API_APP + "/video/tao", {"dich_vu": may}, khoa_api=True)
-                if not bat.get("ok"):
-                    raise Loi(bat.get("loi") or "App không chạy được AI này.")
+            tra = goi(API_APP + "/video/them-prompt", {"prompts": list(cho), "du_an": ten, "dich_vu": _may_cua(bang, nhom[0]),
+                                                       "tai_khoan": cau_hinh(ten).get("muse") or []}, khoa_api=True)
             if tra.get("ok"):
                 break
             if "Đang tạo video" not in str(tra.get("loi")):
                 raise Loi(tra.get("loi") or "App không nhận lệnh video. Youtube Suite đã mở chưa?")
-            self.bao = "Muse đang bận việc khác, chờ tới lượt…"
+            self.bao = "App đang bận việc khác, chờ tới lượt…"
             time.sleep(15)
         self.bao = ""
+        if "song_song" not in tra:
+            raise Loi("App đang chạy bản cũ. Tắt hẳn Youtube Suite rồi mở lại.")
         # Nhớ mã việc của app cho từng lệnh (lấy dòng MỚI NHẤT trùng lệnh).
         viec_cua = {}
         for v in tra.get("viec") or []:
             lenh = chuan_chu(v.get("prompt", ""))
-            if lenh in cho:
+            if lenh in cho and v.get("asset_id") in (tra.get("ma_moi") or []):
                 viec_cua[lenh] = v.get("asset_id")
+        bo_cho, mat = False, 0
         yen = 0
         while cho:
             time.sleep(5)
-            if self.dung.is_set():
-                goi(API_APP + "/video/dung", {}, khoa_api=True)
-                self._kiem_dung()
+            if self.dung.is_set() and not bo_cho:
+                # Dừng riêng phim này: bỏ cảnh đang chờ, cảnh Muse đang tạo dở thì nhận nốt (đã trừ token rồi).
+                goi(API_APP + "/video/them-prompt", {"lenh": "dung", "du_an": ten}, khoa_api=True)
+                bo_cho = self.da_bo = True
             tt = goi(API_APP + "/video/hang", khoa_api=True, cho=30)
             if not tt.get("ok"):
-                raise Loi(tt.get("loi") or "Mất liên lạc với Youtube Suite.")
+                mat += 1            # app bận hoặc đang mở lại: hỏi lại, quá 1 phút mới bỏ
+                if mat >= 12:
+                    raise Loi(tt.get("loi") or "Mất liên lạc với Youtube Suite.")
+                continue
+            mat = 0
             dong = {}
             for v in tt.get("viec") or []:
                 lenh = chuan_chu(v.get("prompt", ""))
-                if lenh in cho and viec_cua.get(lenh) in (None, v.get("asset_id")):
+                if lenh in cho and viec_cua.get(lenh) == v.get("asset_id"):
                     dong[lenh] = v
+            if bo_cho:
+                for lenh in [x for x in cho if (dong.get(x) or {}).get("trang_thai") not in ("generating", "downloading", "done", "error")]:
+                    for ma in cho.pop(lenh):
+                        dat_ket_qua(ten, ma, trang_thai="đã dừng", loi="")
+                    dong.pop(lenh, None)
             dang_lam = False
             for lenh, v in dong.items():
                 trang_thai, duong = v.get("trang_thai"), v.get("path")
@@ -751,18 +1048,16 @@ class May:
                     for ma in cho.pop(lenh):
                         dat_ket_qua(ten, ma, trang_thai="lỗi", loi=v.get("loi") or "Muse báo lỗi.")
                     continue
-                dang_lam = dang_lam or trang_thai in ("generating", "downloading")
+                dang_lam = dang_lam or trang_thai in ("generating", "downloading") or v.get("trong_hang_cho")
                 nhan = {"generating": "Muse đang tạo", "downloading": "đang tải clip"}.get(trang_thai, "chờ Muse")
                 for ma in cho[lenh]:
                     dat_ket_qua(ten, ma, trang_thai=nhan, loi="")
-            # App đã ngừng chạy mà còn việc treo (hết tài khoản, anh bấm dừng trong app…): báo lỗi, đừng chờ mãi.
-            tom = goi(API_APP + "/trang-thai", khoa_api=True, cho=30)
-            chay = _app_dang_tao(tom)
-            yen = 0 if (chay or dang_lam) else yen + 1
+            # Cảnh không còn trong hàng chờ của app, cũng không đang tạo (hết tài khoản, bấm dừng trong app…): báo lỗi.
+            yen = 0 if dang_lam else yen + 1
             if yen >= 6:
                 for lenh in list(cho):
                     for ma in cho.pop(lenh):
-                        dat_ket_qua(ten, ma, trang_thai="lỗi", loi="App đã ngừng tạo video. Xem trang Meta Muse.")
+                        dat_ket_qua(ten, ma, trang_thai="lỗi", loi="Không còn tài khoản Muse nào chạy được. Xem trang Tài khoản.")
 
     def _ghep(self, ten, bang, nut):
         ma = nut["id"]
@@ -770,11 +1065,14 @@ class May:
         ffprobe = shutil.which("ffprobe")
         if not ffmpeg or not ffprobe:
             raise Loi("Máy chưa có ffmpeg nên chưa ghép được.")
-        vao = [n for n in vao_cua(bang, ma) if n["loai"] in ("video", "ghep")]
+        vao = [n for n in vao_cua(bang, ma) if n["loai"] in ("video", "that", "ghep")]
         thu_tu = nut.get("thu_tu") or []
         vao.sort(key=lambda n: thu_tu.index(n["id"]) if n["id"] in thu_tu else len(thu_tu))
         kq = ket_qua(ten)
-        clip = [t for t in (tep_cua(ten, kq, n["id"]) for n in vao) if t]
+        co = [(n, t) for n, t in ((n, tep_cua(ten, kq, n["id"])) for n in vao) if t]
+        clip = [t for _, t in co]
+        vao_cat = [n if n["loai"] == "that" else {} for n, _ in co]
+        cat = [doan_cat(n, do_dai(t)) if n["loai"] == "that" else None for n, t in co]   # sai giây thì báo trước khi ghép
         if not clip:
             raise Loi("Chưa có clip nào nối vào ô ghép.")
         thieu = len(vao) - len(clip)
@@ -789,16 +1087,57 @@ class May:
             co_tieng = bool(subprocess.run(
                 [ffprobe, "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(tep)],
                 capture_output=True, creationflags=KHONG_CUA_SO).stdout.strip())
-            lenh = [ffmpeg, "-y", "-v", "error", "-i", str(tep)]
-            if not co_tieng:
-                lenh += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest"]
+            loc_hinh, loc_tieng, loc_dau = "", [], ""
+            if vao_cat[i].get("tat_tieng"):
+                co_tieng = False
+            if cat[i]:
+                # Footage thật: cắt theo SỐ KHUNG, không cắt bằng -t (hụt khung, dồn lại là hình lệch tiếng).
+                toc = toc_do(vao_cat[i])
+                khung_hinh = max(1, round(cat[i][1] / toc * 30))
+                lenh = [ffmpeg, "-y", "-v", "error", "-ss", "%.3f" % cat[i][0], "-i", str(tep)]
+                if not co_tieng:
+                    lenh += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+                loc_hinh = ",tpad=stop_mode=clone:stop=3,trim=end_frame=%d" % khung_hinh + loc_cuoi(vao_cat[i], khung_hinh, rong, cao, tam, i)
+                rung = ""
+                if vao_cat[i].get("chong_rung"):
+                    dat_ket_qua(ten, ma, trang_thai="đang chống rung clip %d/%d" % (i + 1, len(clip)))
+                    self._ffmpeg([ffmpeg, "-y", "-v", "error", "-ss", "%.3f" % cat[i][0], "-t", "%.3f" % (cat[i][1] + 0.5), "-i", str(tep),
+                                  "-vf", "vidstabdetect=shakiness=6:result=rung%d.trf" % i, "-an", "-f", "null", "-"], tam)
+                    rung = "vidstabtransform=input=rung%d.trf:smoothing=20:optzoom=1," % i
+                loc_dau = loc_che(vao_cat[i], rung, tep, tam, i) + loc_mau(vao_cat[i]) + ("setpts=(PTS-STARTPTS)/%.4f," % toc if toc != 1 else "")
+                # atempo chỉ nhận từ 0,5: chậm hơn thì nối hai lần
+                nhanh = "" if toc == 1 else "atempo=%.4f," % toc if toc >= 0.5 else "atempo=0.5,atempo=%.4f," % (toc / 0.5)
+                m = min(KHUNG_CHONG, khung_hinh // 2) / 30
+                loc_tieng = ["-af", ("afftdn=nr=20:nf=-35," if vao_cat[i].get("loc_on") and co_tieng else "")
+                             + "volume=%.2f," % am_luong(vao_cat[i]) + nhanh + "aresample=48000,apad,atrim=end=%.6f" % (khung_hinh / 30)
+                             + (",afade=t=in:d=%.3f" % m if vao_cat[i].get("vao") == "den" else "")
+                             + (",afade=t=out:st=%.3f:d=%.3f" % (khung_hinh / 30 - m, m) if vao_cat[i].get("ra") == "den" else "")]
+            else:
+                lenh = [ffmpeg, "-y", "-v", "error", "-i", str(tep)]
+                if not co_tieng:
+                    lenh += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest"]
             ra = tam / ("%03d.mp4" % i)
             lenh += ["-map", "0:v:0", "-map", "0:a:0" if co_tieng else "1:a:0",
-                     "-vf", "scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=30,format=yuv420p"
-                     % (rong, cao, rong, cao),
+                     "-vf", loc_dau + "scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,%s%s,format=yuv420p"
+                     % (rong, cao, rong, cao, "minterpolate=fps=30:mi_mode=mci:mc_mode=aobmc:vsbmc=1"
+                        if cat[i] and toc < 1 and vao_cat[i].get("muot") else "fps=30", loc_hinh), *loc_tieng,
                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
                      "-c:a", "aac", "-ar", "48000", "-ac", "2", str(ra)]
-            self._ffmpeg(lenh)
+            self._ffmpeg(lenh, tam)
+            if vao_cat[i].get("vao") == "chong" and dong:
+                # Chồng mờ: hoà nửa giây cuối của đoạn trước với nửa giây đầu đoạn này thành một đoạn
+                truoc = tam / dong[-1][6:-1]
+                a, b = so_khung(truoc), so_khung(ra)
+                if min(a, b) > KHUNG_CHONG * 2:
+                    d, hoa = KHUNG_CHONG / 30, tam / ("%03dx.mp4" % i)
+                    self._ffmpeg([ffmpeg, "-y", "-v", "error", "-i", str(truoc), "-i", str(ra), "-filter_complex",
+                                  "[0:v]settb=1/30,setpts=N[v0];[1:v]settb=1/30,setpts=N[v1];"
+                                  "[v0][v1]xfade=transition=fade:duration=%.4f:offset=%.6f,format=yuv420p[v];"
+                                  "[0:a]apad,atrim=end=%.6f[a0];[1:a]apad,atrim=end=%.6f[a1];[a0][a1]acrossfade=d=%.4f[a]"
+                                  % (d, a / 30 - d, a / 30, b / 30, d), "-map", "[v]", "-map", "[a]", "-r", "30", "-c:v", "libx264", "-preset", "veryfast",
+                                  "-crf", "17", "-c:a", "aac", "-ar", "48000", "-ac", "2", str(hoa)])
+                    dong.pop()
+                    ra = hoa
             dong.append("file '%s'" % ra.name)
         (tam / "ds.txt").write_text("\n".join(dong), encoding="utf-8")
         ten_tep = ten_tep_moi(ma, ".mp4")
@@ -818,8 +1157,8 @@ class May:
                     loi="Thiếu %d clip chưa tạo xong." % thieu if thieu else "")
 
     @staticmethod
-    def _ffmpeg(lenh):
-        kq = subprocess.run(lenh, capture_output=True, creationflags=KHONG_CUA_SO)
+    def _ffmpeg(lenh, noi=None):
+        kq = subprocess.run(lenh, capture_output=True, cwd=noi, creationflags=KHONG_CUA_SO)
         if kq.returncode:
             raise Loi("ffmpeg lỗi: " + kq.stderr.decode("utf-8", "replace")[-300:])
 
@@ -840,20 +1179,66 @@ def _may_cua(bang: dict, nut: dict) -> str:
     return may if may in ("muse", "meta", "ca-hai") or may.startswith("gs:") else "muse"
 
 
-def _app_dang_tao(trang_thai: dict) -> bool:
-    """Tìm cờ đang chạy của khối video trong /trang-thai (không phụ thuộc tên khoá cụ thể)."""
-    if not trang_thai.get("ok"):
-        return True  # không hỏi được thì cứ chờ
-    for khoa in ("video", "tao_video"):
-        khoi = trang_thai.get(khoa)
-        if isinstance(khoi, dict):
-            for k in ("dang_chay", "dang_tao", "running"):
-                if k in khoi:
-                    return bool(khoi[k])
-    return True
+_may_bang = {}      # tên bảng -> May
 
 
-MAY = May()
+def may_cua_bang(ten: str) -> May:
+    with _khoa:
+        return _may_bang.setdefault(ten, May(ten))
+
+
+def bang_dang_chay() -> list:
+    return [t for t, m in list(_may_bang.items()) if m.ban]
+
+
+def cau_hinh(ten: str) -> dict:
+    """Tài khoản anh chọn cho phim này: {"muse": [mã…], "giong": mã}. Trống = app tự chia."""
+    return doc_json(thu_muc_bang(ten) / "cau_hinh.json", {}) or {}
+
+
+def dat_cau_hinh(ten: str, muse: list, giong: str) -> None:
+    with _khoa:
+        ghi_json(thu_muc_bang(ten) / "cau_hinh.json", {"muse": [str(x) for x in muse], "giong": str(giong or "")})
+    if may_cua_bang(ten).ban:
+        goi(API_APP + "/video/them-prompt", {"lenh": "chon-tk", "du_an": ten, "tai_khoan": muse}, khoa_api=True, cho=30)
+
+
+def ds_giong() -> list:
+    """Tài khoản giọng AI84 trong mục Tài khoản Chrome của app."""
+    return [{"id": t["id"], "ten": t.get("tai_khoan") or t.get("ten") or "", "tin_dung": t.get("tin_dung"),
+             "dung": t.get("dang_nhap") == "HOẠT ĐỘNG" and t.get("bat", True) is not False}
+            for t in doc_json(APP_DIR / "data" / "chrome_tk.json", []) if isinstance(t, dict) and t.get("dich_vu") == "ai84"]
+
+
+def ds_tai_khoan(ten: str) -> dict:
+    """Cho bảng chọn "Tài khoản": mọi tài khoản Muse + giọng, và phim nào đang dùng cái nào."""
+    r = goi(API_APP + "/tai-khoan", khoa_api=True, cho=30)
+    x = goi(API_APP + "/video/them-prompt", {"lenh": "xem"}, khoa_api=True, cho=30)
+    if not r.get("ok"):
+        raise Loi("Youtube Suite chưa trả lời: %s" % (r.get("loi") or ""))
+    giu = {}
+    for t in bang_dang_chay():
+        if t != ten:
+            for m in cau_hinh(t).get("muse") or []:
+                giu[m] = t
+    lam = {}
+    for t, ds in (x.get("chia") or {}).items():
+        for m in ds:
+            lam.setdefault(m, []).append(t)
+    return {"ok": True, "chon": cau_hinh(ten), "giong": ds_giong(),
+            "muse": [{"id": a["id"], "ten": a["ten"], "dung": a.get("trang_thai") not in ("all_out", "cookie_invalid"),
+                      "giu": giu.get(a["id"], ""), "lam": lam.get(a["id"], [])} for a in (r.get("muse") or {}).get("ds") or []]}
+
+
+def them_anh_dinh_kem(moi: list, lenh: list) -> None:
+    """Ảnh mẫu đi theo đúng lệnh của từng cảnh. Cộng dồn chứ không ghi đè, để phim khác / lượt trước còn chờ
+    trong app vẫn giữ được ảnh của mình (lỗi Linh Miêu 13/12: lượt sau ghi đè làm 12 cảnh mất ảnh mẫu)."""
+    tep = APP_DIR / "data" / "anh_dinh_kem.json"
+    with _khoa:
+        cu = [m for m in doc_json(tep, []) or [] if m.get("chua") not in lenh]
+        ghi_json(tep, (cu + moi)[-1500:])
+
+
 
 
 # --------------------------------------------------------------------------- chép, bỏ kết quả, đổi tên, xoá bảng
@@ -864,7 +1249,7 @@ def chep_ket_qua(ten: str, cap: list) -> None:
         for cu, moi in cap:
             o = kq.get(cu)
             if o and o.get("tep"):
-                kq[moi] = {"tep": o["tep"], "trang_thai": "xong", "loi": ""}
+                kq[moi] = {"tep": o["tep"], "trang_thai": "xong", "loi": "", "dai": o.get("dai", 0)}
         ghi_json(thu_muc_bang(ten) / "ket_qua.json", kq)
 
 
@@ -877,8 +1262,8 @@ def bo_ket_qua(ten: str, cac_ma: list) -> None:
 
 
 def _dang_dung_bang(ten: str) -> None:
-    if MAY.chay:
-        raise Loi("Đang chạy, bấm Dừng hoặc chờ xong rồi đổi / xoá bảng.")
+    if may_cua_bang(ten).ban:
+        raise Loi("Phim này đang chạy, bấm Dừng hoặc chờ xong rồi đổi / xoá bảng.")
     if not (thu_muc_bang(ten) / "bang.json").is_file():
         raise Loi("Không thấy bảng này.")
 
@@ -954,6 +1339,8 @@ class XuLy(BaseHTTPRequestHandler):
                 return self._gui(200, (THU_MUC / "quy_trinh.html").read_bytes(), "text/html; charset=utf-8")
             if duong == "/may":
                 return self._json(may_san_co())
+            if duong.startswith("/tai-khoan/"):
+                return self._json(ds_tai_khoan(duong[len("/tai-khoan/"):]))
             if duong == "/ds":
                 return self._json({"ok": True, "bang": ds_bang()})
             if duong.startswith("/bang/"):
@@ -963,7 +1350,8 @@ class XuLy(BaseHTTPRequestHandler):
                     return self._json({"ok": True, "bang": doc_json(tep, None), "sua": sua_luc(tep)})
             if duong.startswith("/ket-qua/"):
                 ten = duong[len("/ket-qua/"):]
-                return self._json({"ok": True, "kq": ket_qua(ten), "chay": MAY.chay, "bao": MAY.bao,
+                return self._json({"ok": True, "kq": ket_qua(ten), "chay": may_cua_bang(ten).ban, "bao": may_cua_bang(ten).bao,
+                                   "khac": [t for t in bang_dang_chay() if t != ten],
                                    "sua": sua_luc(thu_muc_bang(ten) / "bang.json")})
             if duong.startswith("/xem/"):
                 _, _, ten, ten_tep = duong.split("/", 3)
@@ -995,7 +1383,10 @@ class XuLy(BaseHTTPRequestHandler):
             if duong == "/song":
                 return self._json({"ok": True})
             if duong == "/dung":
-                MAY.dung_lai()
+                # Có tên thì chỉ dừng phim đó; không ghi tên thì không biết dừng phim nào: từ chối, khỏi dừng oan phim khác.
+                if not tham.get("ten"):
+                    return self._json({"ok": False, "loi": "Ghi rõ tên bảng cần dừng."})
+                may_cua_bang(str(tham["ten"])).dung_lai()
                 return self._json({"ok": True})
             ten = str(tham.get("ten") or "")
             tm = thu_muc_bang(ten)
@@ -1011,8 +1402,14 @@ class XuLy(BaseHTTPRequestHandler):
             if duong == "/tep":
                 nhan_tep(ten, str(tham["id"]), tham["du_lieu"])
                 return self._json({"ok": True})
+            if duong == "/tep-may":
+                nhan_tu_may(ten, str(tham["id"]), str(tham.get("duong") or ""))
+                return self._json({"ok": True})
             if duong == "/tao":
-                return self._json({"ok": True, "so": MAY.them(ten, tham.get("o") or [], bool(tham.get("lam_lai")))})
+                return self._json({"ok": True, "so": may_cua_bang(ten).them(ten, tham.get("o") or [], bool(tham.get("lam_lai")))})
+            if duong == "/cau-hinh":
+                dat_cau_hinh(ten, tham.get("muse") or [], tham.get("giong") or "")
+                return self._json({"ok": True})
             if duong == "/chep":
                 chep_ket_qua(ten, tham.get("cap") or [])
                 return self._json({"ok": True})

@@ -55,8 +55,9 @@ class Tab(c.The):
         time.sleep(1.5)
 
 
-def _mo_tab() -> Tab:
-    ds = [t for t in c.doc_tk() if t.get("dich_vu") == "ai84" and t.get("dang_nhap") == "HOẠT ĐỘNG"]
+def _mo_tab(tk_id: str = "") -> Tab:
+    ds = [t for t in c.doc_tk() if t.get("dich_vu") == "ai84" and t.get("dang_nhap") == "HOẠT ĐỘNG"
+          and (not tk_id or t["id"] == tk_id)]
     if not ds:
         raise RuntimeError("Chưa có tài khoản AI84 nào đăng nhập trong app.")
     tk = ds[0]
@@ -90,11 +91,11 @@ def _gon(chu: str) -> str:
     return " ".join(re.sub(r"\[[^\]]*\]", " ", chu).split())
 
 
-def doc(chu: str, giong: str, dich: Path, cho_toi_da: float = 600) -> Path:
+def doc(chu: str, giong: str, dich: Path, cho_toi_da: float = 600, tk_id: str = "") -> Path:
     chu = chu.strip()
     if not chu:
         raise RuntimeError("Chưa có lời để đọc.")
-    t = _mo_tab()
+    t = _mo_tab(tk_id)
     try:
         _chon_giong(t, giong.strip() or GIONG_MAC_DINH)
         t.bam(_NUT % json.dumps("Lịch sử"))

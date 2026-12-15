@@ -19,7 +19,6 @@ import sys
 import time
 import _thread
 
-SO_LUONG_PHU_TOI_DA = 9  # + luồng chính = 10 tài khoản cùng lúc
 _M_DIEU_PHOI = "features.generation.application.chat_video_dispatcher"
 _M_RUNNER = "features.generation.application.muse_runner"
 _M_QUAN_LY = "features.generation.application.muse_accounts"
@@ -97,12 +96,9 @@ class _CongTaiKhoan:
                 self.ql.accounts_changed.emit()
                 if tk2.status(bay_gio) == kho.STATUS_READY or tk2.free_percent is None:
                     return callback(True, "", False)
-                # Hết hạn mức tuần: chỉ dùng tokens khi mọi tài khoản khác cũng đã hết tuần (đúng quy tắc của app).
-                con_tuan = any(a.id != ma and a.enabled and not getattr(a, "cookie_invalid", False)
-                               and a.weekly_available(bay_gio) for a in self.ql.store.accounts)
-                if tk2.tokens_available() and not con_tuan:
+                if tk2.tokens_available():   # hết tuần mà còn token thì chạy luôn (13/12/2026)
                     return callback(True, "", False)
-                return callback(False, 'Tài khoản Muse "%s" đã hết hạn mức tuần.' % tk2.name, False)
+                return callback(False, 'Tài khoản Muse "%s" đã hết hạn mức tuần và token.' % tk2.name, False)
             except Exception as exc:
                 _log("doc han muc loi: %r" % (exc,))
                 callback(True, "", False)
@@ -275,59 +271,8 @@ def _nha_tk(r, cong, running):
         _dang_giu.discard(cong.ma)
 
 
-def _dong_bo_giu(dp):
-    """Chỉ giữ tài khoản của luồng phụ ĐANG chạy (luồng được giao mà không bắt đầu thì nhả ra cho bộ xoay vòng)."""
-    _dang_giu.clear()
-    _dang_giu.update(p["cong"].ma for p in _phu(dp) if p["runner"].running and p["cong"].ma)
-
-
 def _con_luong_khac(dp, r):
     return any(x is not r and _dang_chay(x) for x in dp.runners())
-
-
-@_bao_ve
-def _phan_tai_khoan(dp):
-    """Giao tài khoản cho các luồng phụ đang rảnh: mỗi luồng một tài khoản khác tài khoản đang chọn và khác nhau."""
-    if not _co_muse(dp):
-        return
-    ql = _ql_cua(dp)
-    if ql is None:
-        return
-    store = ql.store
-    bay_gio = time.time()
-    dang_chon = store.current_id
-    dang_dung = {dang_chon} | {p["cong"].ma for p in _phu(dp) if p["runner"].running}
-    dung_duoc = [a for a in store.accounts
-                 if a.enabled and not getattr(a, "cookie_invalid", False) and not _cooling_goc(ql, a.id, bay_gio)]
-    # Đúng quy tắc của app: còn tài khoản nào còn hạn mức tuần thì chỉ dùng hạn mức tuần; mọi tài khoản đã
-    # hết tuần mới dùng tokens (gate của luồng phụ cũng xét y như vậy, nên không giao rồi lại bị từ chối).
-    if any(a.weekly_available(bay_gio) for a in dung_duoc):
-        ung_vien = [a for a in dung_duoc if a.weekly_available(bay_gio)]
-    else:
-        ung_vien = [a for a in dung_duoc if a.tokens_available()]
-    ung_vien = [a for a in ung_vien if a.id not in dang_dung]
-    if not hasattr(dp, "_yts_phu"):
-        dp._yts_phu = []
-    can = min(SO_LUONG_PHU_TOI_DA, len([a for a in store.accounts if a.enabled]) - 1)
-    while len(dp._yts_phu) < can:
-        dp._yts_phu.append(_tao_luong_phu(dp, len(dp._yts_phu) + 2))
-    for p in dp._yts_phu:
-        r, cong = p["runner"], p["cong"]
-        if r.running:
-            continue
-        if not ung_vien:
-            cong.ma = None
-            r.retired = True
-            continue
-        tk = ung_vien.pop(0)
-        if cong.ma != tk.id:
-            cong.ma = tk.id
-            p["client"].set_profile(ql.profile_for(tk))
-        _dang_giu.add(tk.id)
-        r.retired = False
-        r.set_batch_size(dp.muse.batch_size)
-        if dp.muse.csv_path is not None and r.csv_path != dp.muse.csv_path:
-            r.set_project(str(dp.muse.csv_path), start_log=False)
 
 
 def _va_dieu_phoi():
@@ -335,15 +280,14 @@ def _va_dieu_phoi():
     lop = d.ChatVideoDispatcher
     if getattr(lop, "_yts_da_va", False):
         return
-    goc_resume_idle = lop._resume_idle
 
     def runners(self):
         phu = [p["runner"] for p in _phu(self) if p["cong"].ma]
         if self.mode == d.MODE_MUSE:
-            return [self.muse] + phu
+            return phu
         if self.mode == d.MODE_META:
             return [self.meta]
-        return [self.muse] + phu + [self.meta]
+        return phu + [self.meta]
 
     def running(self):
         return any(r.running for r in _tat_ca(self))
@@ -358,26 +302,9 @@ def _va_dieu_phoi():
             r.set_project(csv_path, start_log=False)
 
     def enqueue(self, jobs, allow_resubmit=False):
-        dang_tao = {id(j) for r in _tat_ca(self) for j in r._batch}
-        jobs = [j for j in jobs if id(j) not in dang_tao]
-        _phan_tai_khoan(self)
-        ds = self.runners()
-        self._user_stopped = False
-        them = ds[0].enqueue(jobs, allow_resubmit=allow_resubmit)
-        for r in ds[1:]:
-            r.retired = False
-            r.resume()
-        _dong_bo_giu(self)
-        so_muse = sum(1 for r in ds if r is not self.meta)
-        if them and so_muse > 1:
-            self.log_message.emit("INFO", "Chạy song song %d tài khoản Muse%s: luồng nào rảnh thì lấy batch kế; "
-                                  "một tài khoản hết hạn mức thì các luồng khác làm nốt."
-                                  % (so_muse, " + Meta AI" if self.meta in ds else ""))
-        elif them and len(ds) > 1:
-            self.log_message.emit("INFO", "Chạy song song Muse + Meta AI: bên nào rảnh thì lấy batch kế; "
-                                  "một bên hết hạn mức thì bên kia làm nốt.")
-        self._sync_running()
-        return them
+        # Bấm chạy trong trang Meta Muse của app: coi như một phim không tên, chia tài khoản như các phim khác.
+        import _yts_muse_du_an as da
+        return da.them_viec(self, jobs, "", allow_resubmit)
 
     def stop(self):
         self._user_stopped = True
@@ -400,10 +327,8 @@ def _va_dieu_phoi():
         return ""
 
     def _resume_idle(self):
-        _phan_tai_khoan(self)
-        kq = goc_resume_idle(self)
-        _dong_bo_giu(self)
-        return kq
+        import _yts_muse_du_an as da
+        return _bao_ve(da.chay_tiep)(self)
 
     # `running` của app gốc là property (local_api đọc `chat_video.running` không có ngoặc).
     if isinstance(lop.__dict__.get("running"), property):
@@ -449,8 +374,10 @@ def _cho():
         except Exception as exc:
             _log("va kho loi: %r" % (exc,))
         _va_quan_ly()
+        import _yts_muse_du_an as da
+        da.va_runner()
         _va_dieu_phoi()
-        _log("Da va Muse song song (toi da %d tai khoan cung luc)." % (SO_LUONG_PHU_TOI_DA + 1))
+        _log("Da va Muse song song: moi tai khoan mot luong, chia theo phim.")
         from PySide6 import QtCore
         qt = sys.modules.get("PySide6.QtWidgets")
         for _ in range(600):
@@ -469,6 +396,8 @@ def _lap_peer():
         QtCore.QTimer.singleShot(1000, QtWidgets.QApplication.instance(), _bao_ve(_lap_peer))
         return
     _va_trang_tai_khoan()
+    import _yts_muse_du_an as da
+    da.va_api()
     dong_ho = QtCore.QTimer(QtWidgets.QApplication.instance())
     dong_ho.setInterval(2000)
     dong_ho.timeout.connect(_bao_ve(_va_nut_dang_nhap))

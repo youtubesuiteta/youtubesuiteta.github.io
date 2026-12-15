@@ -63,6 +63,11 @@ const __lay = (w) => {
       o.co = b.size;
     } catch (e) { o.loi = String((e && e.message) || e); }
     finally { o.dong = await __dong(); window.__ytsDangMo = ""; o.luc = Date.now(); }
+    // Bấm mãi khung xem không mở: nạp lại đoạn chat (tối đa 3 lần mỗi clip) rồi bấm lại, khỏi treo cả tài khoản (13/12/2026).
+    if (!o.url && o.lan >= 3) {
+      const kh = "yts_nap_" + ten, n = +(sessionStorage.getItem(kh) || 0);
+      if (n < 3) { sessionStorage.setItem(kh, n + 1); console.error("[YTS] nap lai trang lan " + (n + 1)); location.reload(); }
+    }
   })();
   return "";
 };
