@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.15.1125",
+ "phien_ban": "2026.12.15.1139",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -35,8 +35,8 @@
    "size": 906
   },
   "YoutubeSuiteAI.exe": {
-   "sha256": "2f788e8e86a6ab3cbd341eb7511c6c4ece34cbe1c20371870b73aecf0bca72ed",
-   "size": 3730676
+   "sha256": "73dbc9c4675eda16a5c55e165daeae412b13919593c3807fa2f2a9409c1288f2",
+   "size": 3730621
   },
   "_internal/PySide6/MSVCP140.dll": {
    "sha256": "f6f1d55bfd64027820ddce48f9cd8cf46d53bfa34047e6acf4ef348d492a05cb",
@@ -12524,7 +12524,7 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "3812a1af177f0b5fa25b069cec9da5e33cc45b311d83498cd71fb71128b998b0",
+   "sha256": "e0bf31763c4047aba08c4ddcaef69c9ac900cfef791712c34a99e8c67f9b1855",
    "size": 1647232
   },
   "_internal/examples/README.md": {
