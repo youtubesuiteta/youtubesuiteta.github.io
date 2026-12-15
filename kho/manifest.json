@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.15.1118",
+ "phien_ban": "2026.12.15.1125",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -12524,8 +12524,8 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "92e13f5187ffc6e8147139db4dd1a22ed28ec785e054371167d4bc0fb34233e3",
-   "size": 1647375
+   "sha256": "3812a1af177f0b5fa25b069cec9da5e33cc45b311d83498cd71fb71128b998b0",
+   "size": 1647232
   },
   "_internal/examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
