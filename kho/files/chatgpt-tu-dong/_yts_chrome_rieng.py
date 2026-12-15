@@ -658,6 +658,14 @@ if getattr(sys, "frozen", False):
     except Exception:
         pass
     try:
+        import _yts_quy_trinh  # noqa: F401 — mục "Quy trình video" (09/12/2026)
+    except Exception as _loi:
+        _log("nap quy trinh loi: %r" % (_loi,))
+    try:
         import _yts_muse_song_song # noqa: F401 — Muse chạy song song nhiều tài khoản (03/12/2026)
     except Exception as _loi:
         _log("nap muse song song loi: %r" % (_loi,))
+    try:
+        import _yts_muse_anh  # noqa: F401 — đính ảnh tham chiếu vào tin Muse (09/12/2026)
+    except Exception as _loi:
+        _log("nap muse anh loi: %r" % (_loi,))

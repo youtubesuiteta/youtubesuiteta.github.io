@@ -639,6 +639,7 @@ TRANG_MAC_DINH = [
     {"ten": "Envato", "url": "https://elements.envato.com/sign-in"},
     {"ten": "Storyblocks", "url": "https://www.storyblocks.com/login"},
     {"ten": "Epidemic Sound", "url": "https://www.epidemicsound.com/login/"},
+    {"ten": "GenSuite", "url": "https://gensuite.site/app/image-studio"},
 ]
 _trang_khoa = threading.Lock()
 
