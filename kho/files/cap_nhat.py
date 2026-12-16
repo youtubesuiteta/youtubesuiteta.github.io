@@ -69,12 +69,53 @@ def chuan_bi_cua_so():
     print("Youtube Suite AI TA: đang kiểm tra bản mới, app sẽ tự mở sau ít giây. Không cần bấm gì.", flush=True)
 
 TRANG_THAI = APP / ".phien_ban.json"
-TAM = APP / ".dang-tai"
+TAM = APP / (".dang-tai-%d" % os.getpid())   # mỗi lượt một chỗ tải riêng, không giẫm chân nhau
+NGUON_GOC = "https://youtubesuiteta.github.io/kho"
 
 
 def doc_cau_hinh():
     p = APP / "cap_nhat.json"
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    try:
+        c = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(c, dict) and str(c.get("nguon", "")).strip():
+            return c
+    except (OSError, ValueError):
+        pass
+    return {"nguon": NGUON_GOC}   # tệp cấu hình mất/hỏng: vẫn cập nhật được
+
+
+def doc_trang_thai(files_moi: dict) -> dict:
+    """Số bản + mã từng file đang cài. 16/12/2026: tệp này từng bị ghi đè dở (hai lượt cập nhật cùng lúc)
+    làm máy kẹt bản cũ mãi -> hỏng hay mất thì soát thẳng file trên máy, chỉ tải file khác bản mới."""
+    try:
+        c = json.loads(TRANG_THAI.read_text(encoding="utf-8"))
+        if isinstance(c, dict) and isinstance(c.get("files"), dict):
+            return c
+    except (OSError, ValueError):
+        pass
+    print("Tệp ghi số bản bị hỏng hoặc thiếu — soát lại từng file trên máy, chờ chút…", flush=True)
+    co = {}
+    for rel in files_moi:
+        if rel.split("/")[0] != "data" and (APP / rel).is_file():
+            try:
+                co[rel] = {"sha256": sha_tep(APP / rel)}
+            except OSError:
+                pass
+    return {"phien_ban": "", "files": co}
+
+
+def ghi_trang_thai(d: dict):
+    """Ghi ra tệp riêng rồi đổi tên: tắt ngang hay hai lượt chạy cùng lúc cũng không làm hỏng tệp."""
+    tam = APP / (".phien_ban.%d.tam" % os.getpid())
+    tam.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    for lan in range(10):
+        try:
+            os.replace(tam, TRANG_THAI)
+            return
+        except OSError:
+            time.sleep(0.5)
+    tam.unlink(missing_ok=True)
+    raise OSError("không ghi được .phien_ban.json")
 
 
 def lay(nguon: str, rel: str) -> bytes:
@@ -236,6 +277,9 @@ def thay_tep(tam: Path, dich: Path):
 
 
 def don_tep_cu():
+    for x in list(APP.glob(".dang-tai*")) + list(APP.glob(".phien_ban.*.tam")):   # phần tải dở của lượt bị tắt ngang
+        if time.time() - x.stat().st_mtime > 86400:
+            shutil.rmtree(x, ignore_errors=True) if x.is_dir() else x.unlink(missing_ok=True)
     ds = APP / ".can_don.txt"
     if not ds.exists():
         return
@@ -302,7 +346,7 @@ def cap_nhat():
         print("Không kiểm được bản mới (mất mạng?) — dùng bản đang có.", e)
         return
 
-    cu = json.loads(TRANG_THAI.read_text(encoding="utf-8")) if TRANG_THAI.exists() else {}
+    cu = doc_trang_thai(mf["files"])
     files_cu = cu.get("files", {})
     if cu.get("phien_ban") == mf["phien_ban"] and not CO_KHOI_PHUC.exists() and "--soat" not in sys.argv:
         global SOAT_SAU
@@ -371,9 +415,7 @@ def cap_nhat():
     for r in loi:   # file lỗi: giữ trạng thái cũ để lần sau tải lại
         if r in files_cu:
             files_moi[r] = files_cu[r]
-    TRANG_THAI.write_text(json.dumps(
-        {"phien_ban": mf["phien_ban"] if not loi else cu.get("phien_ban", ""), "files": files_moi},
-        ensure_ascii=False), encoding="utf-8")
+    ghi_trang_thai({"phien_ban": mf["phien_ban"] if not loi else cu.get("phien_ban", ""), "files": files_moi})
     print("Xong." if not loi else f"Còn {len(loi)} file lỗi, lần mở sau sẽ thử lại.")
     if not loi:
         CO_KHOI_PHUC.unlink(missing_ok=True)
