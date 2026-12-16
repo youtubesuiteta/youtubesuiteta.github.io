@@ -101,7 +101,9 @@ def co_that(goc) -> dict:
         so["ChatGPT (Chrome riêng)"] = 1
     for t, muc in (("Phim trong Quy trình video", "quy_trinh"),):
         try:
-            n = len([p for p in (goc / muc).iterdir() if p.is_dir()])
+            # "Bo-nguyen-lieu" chỉ có bang.json là khuôn app tự tạo khi mở trang, không phải phim của người dùng
+            n = len([p for p in (goc / muc).iterdir() if p.is_dir() and
+                     (p.name != "Bo-nguyen-lieu" or any(f.is_file() and f.name != "bang.json" for f in p.rglob("*")))])
         except OSError:
             n = 0
         if n:

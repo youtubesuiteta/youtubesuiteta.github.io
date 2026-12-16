@@ -21,7 +21,7 @@ import dongbo  # noqa: E402
 import ngan  # noqa: E402
 DU_LIEU = Path(os.environ.get("YTS_DN_DU_LIEU") or (THU_MUC / "data"))
 CONG = int(os.environ.get("YTS_DN_CONG") or 8776)
-BAN = "0.3.2"   # trùng _PHIEN_BAN của _yts_dangnhap: khác nhau thì app tắt máy chủ cũ, bật máy chủ mới
+BAN = "0.3.3"   # trùng _PHIEN_BAN của _yts_dangnhap: khác nhau thì app tắt máy chủ cũ, bật máy chủ mới
 LOI_DICH = {
     "invalid login credentials": "Email hoặc mật khẩu không đúng.",
     "email not confirmed": "Email chưa được xác nhận. Mở thư xác nhận rồi đăng nhập lại.",
