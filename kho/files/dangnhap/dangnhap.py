@@ -21,6 +21,7 @@ import dongbo  # noqa: E402
 import ngan  # noqa: E402
 DU_LIEU = Path(os.environ.get("YTS_DN_DU_LIEU") or (THU_MUC / "data"))
 CONG = int(os.environ.get("YTS_DN_CONG") or 8776)
+BAN = "0.3.2"   # trùng _PHIEN_BAN của _yts_dangnhap: khác nhau thì app tắt máy chủ cũ, bật máy chủ mới
 LOI_DICH = {
     "invalid login credentials": "Email hoặc mật khẩu không đúng.",
     "email not confirmed": "Email chưa được xác nhận. Mở thư xác nhận rồi đăng nhập lại.",
@@ -148,6 +149,14 @@ def jwt_uid(token: str) -> str:
     import base64
     b = token.split(".")[1]; b += "=" * (-len(b) % 4)
     return json.loads(base64.urlsafe_b64decode(b))["sub"]
+
+
+def cau_hoi(p: dict):
+    """Câu hỏi "dữ liệu này có phải của bạn không" đang chờ (None nếu không có)."""
+    try:
+        return ngan.dang_hoi(jwt_uid(p["access_token"]), p.get("email", "")) if p.get("access_token") else None
+    except Exception:
+        return None   # lỗi ở bước hỏi không được chặn người dùng vào app
 
 
 def dong_bo(day_du: bool = False) -> dict:
@@ -283,7 +292,8 @@ class XuLy(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "ds": nd})
             if duong == "/api/me":
                 p = phien()
-                return self._json({"ok": True, "dang_nhap": bool(p), "email": p.get("email", ""), "cho_doi": bool(ngan.ke_hoach()),
+                h = cau_hoi(p)
+                return self._json({"ok": True, "dang_nhap": bool(p) and not h, "hoi": h, "email": p.get("email", ""), "cho_doi": bool(ngan.ke_hoach()),
                                    "may_chu": bool(cau_hinh()), "ma_may": ma_may()})
         except Loi as exc:
             return self._json({"ok": False, "loi": str(exc)})
@@ -296,11 +306,16 @@ class XuLy(BaseHTTPRequestHandler):
             t = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8") or "{}")
             d = self.path.split("?")[0]
             if d == "/song":
-                return self._json({"ok": True})
+                return self._json({"ok": True, "ban": BAN, "thu_muc": str(DU_LIEU)})
             if d == "/api/dang-ky":
                 return self._json(dang_ky(str(t.get("email", "")), str(t.get("mat_khau", "")), str(t.get("ho_ten", ""))))
             if d == "/api/dang-nhap":
                 return self._json(dang_nhap(str(t.get("email", "")), str(t.get("mat_khau", ""))))
+            if d == "/api/tra-loi":
+                p = phien()
+                if not p:
+                    raise Loi("Chưa đăng nhập.")
+                return self._json({"ok": True, "cho_doi": ngan.tra_loi(jwt_uid(p["access_token"]), bool(t.get("cua_toi")))})
             if d == "/api/quen":
                 goi("/auth/v1/recover", "POST", {"email": str(t.get("email", "")).strip().lower()})
                 return self._json({"ok": True, "thong_bao": "Nếu email có tài khoản, thư đặt lại mật khẩu đã được gửi."})
@@ -329,11 +344,12 @@ def main() -> int:
     DU_LIEU.mkdir(parents=True, exist_ok=True)
     try:   # máy đã đăng nhập từ bản cũ (chưa có ngăn): dữ liệu đang có là của tài khoản đang đăng nhập
         p = doc_json(DU_LIEU / "session.json", {})
-        if p.get("access_token") and not ngan.chu() and not ngan.ke_hoach():
+        if p.get("access_token") and not ngan.chu() and not ngan.ke_hoach() and not ngan.tep_hoi().exists():
             ngan.dat_chu({"uid": jwt_uid(p["access_token"]), "email": p.get("email", "")})
     except Exception:
         pass
     try:
+        ThreadingHTTPServer.allow_reuse_address = False   # Windows: True cho nhiều máy chủ cùng giữ một cổng
         may_chu = ThreadingHTTPServer(("127.0.0.1", CONG), XuLy)
     except OSError:
         return 0

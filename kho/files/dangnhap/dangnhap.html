@@ -54,6 +54,15 @@ button.chinh:disabled{opacity:.55;cursor:wait}
     <button class="chinh" id="bDK" onclick="dangKy()">Tạo tài khoản</button>
   </div>
 
+  <div id="vHOI" class="an">
+    <h2>Dữ liệu này của bạn?</h2>
+    <p id="hoi_chu" style="line-height:1.55;color:#c7cbe8"></p>
+    <div id="hoi_ds" style="background:#0d0f1d;border:1px solid #2a2e52;border-radius:10px;padding:12px 14px;line-height:1.7;margin-bottom:18px"></div>
+    <button class="chinh" id="bCO" onclick="traLoi(true)">Của tôi, giữ lại</button>
+    <button class="chinh" id="bKO" onclick="traLoi(false)" style="margin-top:10px;background:#262a48">Không phải của tôi</button>
+    <p style="font-size:12px;color:#8a90b5;margin:14px 0 0">Chọn cách nào cũng không xoá gì. Máy chỉ một mình bạn dùng thì bấm “Của tôi”.</p>
+  </div>
+
   <div class="thongbao" id="tb"></div>
   <div class="dk">Bằng cách đăng nhập, bạn đồng ý với <a>Điều khoản sử dụng</a></div>
 </div>
@@ -74,6 +83,14 @@ async function dangKy(){tb('');
   if(r.vao_duoc){tb('Tạo tài khoản thành công…','t');vao()}else{tb(r.thong_bao,'t');doi('dn');$('dn_email').value=$('dk_email').value}}
 async function quen(){const e=$('dn_email').value.trim();if(!e){tb('Nhập email của bạn trước.','l');return}
   const r=await api('/api/quen',{email:e});tb(r.ok?r.thong_bao:r.loi,r.ok?'t':'l')}
-function vao(){setTimeout(()=>{location.href='/vao'},600)}
-(async()=>{const m=await api('/api/me');if(!m.may_chu)$('chuacau').style.display='block';if(m.dang_nhap)vao()})();
+async function vao(){const m=await api('/api/me');if(m.hoi){hoi(m.hoi,m.email);return}setTimeout(()=>{location.href='/vao'},600)}
+function hoi(h,em){tb('');$('vDN').classList.add('an');$('vDK').classList.add('an');$('vHOI').classList.remove('an');
+  $('hoi_chu').textContent=(h.loai==='ngan'?'App đang cất riêng các tài khoản cũ trên máy này vì chưa rõ của ai:':'Máy này đang có sẵn các tài khoản sau, chưa gắn với email nào:');
+  $('hoi_ds').replaceChildren(...Object.entries(h.so).map(([k,v])=>{const d=document.createElement('div');d.textContent=k+': '+v;return d}));
+  if(em){const d=document.createElement('div');d.style.color='#8a90b5';d.textContent='Bạn đang đăng nhập: '+em;$('hoi_ds').append(d)}}
+async function traLoi(c){$('bCO').disabled=$('bKO').disabled=true;const r=await api('/api/tra-loi',{cua_toi:c});$('bCO').disabled=$('bKO').disabled=false;
+  if(!r.ok){tb(r.loi,'l');return}
+  if(r.cho_doi){tb('Đang chuyển dữ liệu, app sẽ tự mở lại…','t');return}
+  tb('Xong, đang vào ứng dụng…','t');vao()}
+(async()=>{const m=await api('/api/me');if(!m.may_chu)$('chuacau').style.display='block';if(m.hoi)hoi(m.hoi,m.email);else if(m.dang_nhap)vao()})();
 </script></body></html>

@@ -101,20 +101,38 @@ def _ban_moi():
     return moi if moi and moi != cu else None
 
 
+def _dang_ban():
+    """App đang tìm / tải / tạo video thì chưa được đóng để cập nhật."""
+    import json
+    import urllib.request
+    try:
+        with open(os.path.join(_app(), "data", "api_key.txt"), encoding="utf-8") as f:
+            khoa = f.read().strip()
+        yc = urllib.request.Request("http://127.0.0.1:8772/", headers={"X-API-Key": khoa})
+        d = json.loads(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(yc, timeout=10).read())
+    except Exception:
+        return False
+
+    def co(x):
+        if isinstance(x, dict):
+            return any((k in ("ban", "dang_tim", "dang_tai", "dang_chay") and v is True) or co(v) for k, v in x.items())
+        return isinstance(x, list) and any(co(v) for v in x)
+    return co(d)
+
+
 def _hoi(ban):
-    """Hộp báo có đếm ngược: Có / hết giờ = cập nhật ngay; Không = để lần kiểm sau."""
+    """Hộp báo có đếm ngược, KHÔNG có nút hoãn (16/12/2026 anh Thế Anh: ai dùng cũng phải lên cùng bản)."""
     import ctypes
     xd = chr(10)
     chu = ("Youtube Suite AI TA có bản mới: " + ban + xd + xd
            + "App sẽ TỰ ĐÓNG, cập nhật rồi MỞ LẠI sau " + str(_DEM_NGUOC) + " giây (mất khoảng 1 phút)." + xd + xd
-           + "Đang dựng/xuất video dở thì bấm \"No / Không\" để hoãn, app nhắc lại sau 30 phút.")
+           + "Tài khoản và dữ liệu giữ nguyên. Bấm OK để cập nhật ngay.")
     u = ctypes.windll.user32
-    kieu = 0x4 | 0x40 | 0x40000 | 0x10000   # Có/Không, thông tin, trên cùng, đưa lên trước
+    kieu = 0x40 | 0x40000 | 0x10000   # chỉ nút OK, thông tin, trên cùng, đưa lên trước
     try:
-        kq = u.MessageBoxTimeoutW(None, chu, "Youtube Suite AI TA — Tự cập nhật", kieu, 0, _DEM_NGUOC * 1000)
+        u.MessageBoxTimeoutW(None, chu, "Youtube Suite AI TA — Tự cập nhật", kieu, 0, _DEM_NGUOC * 1000)
     except Exception:
-        kq = u.MessageBoxW(None, chu, "Youtube Suite AI TA — Tự cập nhật", kieu)
-    return kq != 7   # 7 = Không
+        u.MessageBoxW(None, chu, "Youtube Suite AI TA — Tự cập nhật", kieu)
 
 
 def _dong_va_cap_nhat():
@@ -139,15 +157,24 @@ def _canh_ban_moi():
     while True:
         try:
             ban = _ban_moi()
+            if ban and _dang_ban():
+                _log("co ban moi " + ban + ", app dang ban: cho 5 phut")
+                time.sleep(300)
+                continue
             if ban:
                 _log("co ban moi " + ban)
-                if _hoi(ban):
-                    _log("tu dong cap nhat len " + ban)
-                    _dong_va_cap_nhat()
-                    return
-                _log("nguoi dung hoan")
+                _hoi(ban)
+                if _dang_ban():   # vừa bấm tạo video trong lúc hộp báo đang đếm
+                    _log("vua co viec moi: cho 5 phut")
+                    time.sleep(300)
+                    continue
+                _log("tu dong cap nhat len " + ban)
+                _dong_va_cap_nhat()
+                return
         except Exception as e:
             _log("kiem ban moi loi: %r" % (e,))
+            time.sleep(120)   # mạng chập chờn: thử lại sau 2 phút, không chờ 30 phút
+            continue
         time.sleep(_CHU_KY)
 
 

@@ -1,5 +1,5 @@
 {
- "phien_ban": "2026.12.15.1140",
+ "phien_ban": "2026.12.16.0920",
  "chu": "Trương Thế Anh",
  "files": {
   "AGENTS.md": {
@@ -12524,8 +12524,8 @@
    "size": 330
   },
   "_internal/base_library.zip": {
-   "sha256": "e0bf31763c4047aba08c4ddcaef69c9ac900cfef791712c34a99e8c67f9b1855",
-   "size": 1647232
+   "sha256": "38966fee8e719d90412b9d6224b24b78746276fa9993f89e8ce526ada4669856",
+   "size": 1651446
   },
   "_internal/examples/README.md": {
    "sha256": "35db520248099b607f69b8190c5673b941d56516c96b8b83938baf25ff6c2a85",
@@ -12680,8 +12680,8 @@
    "size": 56
   },
   "cap_nhat.py": {
-   "sha256": "505956541e7f9404b98ab9c9825169fc1712a92f4e44a9b218baea23708f7ed9",
-   "size": 14676
+   "sha256": "581dcc2d1cc430139d0bce411d7f91fae61b6e54375a5852968d761942950746",
+   "size": 18335
   },
   "chatgpt-tu-dong/_yts_chrome_rieng.py": {
    "sha256": "54638b05007ceaca42f8c68e609aa08474e8744e004a54d37a47b3371d57db41",
@@ -12720,8 +12720,8 @@
    "size": 5781
   },
   "chatgpt-tu-dong/_yts_tu_cap_nhat.py": {
-   "sha256": "cf500b7e8867f1f4a35402d41cf28ed3c3481a0b1db6ecde36725394504910f4",
-   "size": 6880
+   "sha256": "a582a20fc568d9808b98ad3df5d3c6832841ca6a33e3935e3cc1b68b1a3442c7",
+   "size": 8083
   },
   "chatgpt-tu-dong/ai84_doc.py": {
    "sha256": "46d1e39a80a8c1eb3b6c47a433de2b768cb13a56bc5d5470b49b657b2617d678",
@@ -12760,24 +12760,24 @@
    "size": 120
   },
   "dangnhap/dangnhap.html": {
-   "sha256": "2ede72b9ea791e927283256eae69fb3df6bdc7e0f39e55a2c348d840d58f350b",
-   "size": 5976
+   "sha256": "1531515e53854003f4878d375cbf2c7b094d6d40a1a9574e20e75adc1901e5a7",
+   "size": 7721
   },
   "dangnhap/dangnhap.py": {
-   "sha256": "c125bd1e6c4a9c37e5b11f527f1c9ed71d2d297c3818aab25c4ce5a4f8f4aeaf",
-   "size": 16272
+   "sha256": "4cd9561d324edb622e1da2b47ae415c1b7ba5ed4d0c2d125d9b971cb3120d2c2",
+   "size": 17290
   },
   "dangnhap/doi_ngan.py": {
    "sha256": "3367117b940b544828acd1d30cc5c87c753ca8b09c7b99a16e93189dacdcaaf5",
    "size": 6314
   },
   "dangnhap/dongbo.py": {
-   "sha256": "14caf92d3a29e961d870174b35448d5c6ce0755df44a5d1979b042914f35fd44",
-   "size": 16211
+   "sha256": "929bdf8ba86c5ad4ded7d9a74bda085bf6fba1f10fcb2de43979638abb67e0e9",
+   "size": 19642
   },
   "dangnhap/ngan.py": {
-   "sha256": "b3d53deaa50e697a35b4d5838b17a5edee48c52d7443a97ba4b510b17ead2a16",
-   "size": 10615
+   "sha256": "d9461c05b39578fe0683108bb0b99fe1a5bf04171562819384d9cc86ab8606e1",
+   "size": 18238
   },
   "dangnhap/quantri.html": {
    "sha256": "52fb4ae204b380cc6206d04ed51e85e537f13baad88374a219de7b13f97dd97a",

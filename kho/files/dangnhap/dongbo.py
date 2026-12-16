@@ -72,6 +72,48 @@ def _gop(local, remote):
     return None
 
 
+TEP_DS = ("muse_accounts.json", "chrome_tk.json")   # danh sách tài khoản
+
+
+def _lay_ds(x):
+    return [a for a in ((x.get("accounts") or []) if isinstance(x, dict) else (x or [])) if isinstance(a, dict) and a.get("id")]
+
+
+def _thay_ds(goc, ds):
+    """Trả danh sách mới theo khuôn của `goc`, giữ các mục khác."""
+    if not isinstance(goc, dict):
+        return ds
+    x = dict(goc); x["accounts"] = ds
+    ids = [a["id"] for a in ds]
+    if x.get("current_id") not in ids:
+        x["current_id"] = ids[0] if ids else None
+    return x
+
+
+def gop_tai_khoan(lb: bytes, rb: bytes, cu, nen, rieng):
+    """Gộp danh sách tài khoản (16/12/2026: KHÔNG BAO GIỜ bỏ tài khoản đang có trên máy chỉ vì máy chủ không còn nó).
+    nen = mã tài khoản ở lần đồng bộ trước (None nếu chưa rõ); rieng = mã chỉ giữ ở máy này.
+    Trả (nội dung cho máy, nội dung cho máy chủ, nen mới, rieng mới)."""
+    l, x = json.loads(lb.decode("utf-8")), json.loads(rb.decode("utf-8"))
+    L, R = _lay_ds(l), _lay_ds(x)
+    li, ri = {a["id"]: a for a in L}, {a["id"]: a for a in R}
+    if nen is None and cu is not None:   # lần đầu sau khi lên bản mới: suy từ dấu cũ
+        nen = list(li) if cu == _bam(lb) else (list(ri) if cu == _bam(rb) else None)
+    nen = set(nen or [])
+    # có ở máy, máy chủ không còn: trước đây từng có trên máy chủ = bị gỡ ở nơi khác -> giữ ở máy này, không đẩy ngược
+    giu = {i for i in li if i not in ri and (i in nen or i in set(rieng or []))}
+    bo = {i for i in ri if i not in li and i in nen}   # người dùng đã xoá trên máy này
+    xa_thang = cu is not None and cu == _bam(lb)       # máy này không đổi gì từ lần trước: thông tin máy chủ mới hơn
+    may = [ri[a["id"]] if xa_thang and a["id"] in ri else a for a in L] + [a for a in R if a["id"] not in li and a["id"] not in bo]
+    xa = [a for a in may if a["id"] not in giu]
+    goc = x if xa_thang else l
+    m, y = _thay_ds(goc, may), _thay_ds(goc, xa)
+    if isinstance(m, dict) and l.get("current_id") in {a["id"] for a in may}:
+        m["current_id"] = l["current_id"]
+    b = lambda v: json.dumps(v, ensure_ascii=False, indent=1).encode("utf-8")
+    return (lb if m == l else b(m)), (rb if y == x else b(y)), [a["id"] for a in xa], sorted(giu)
+
+
 def _bam(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
@@ -266,6 +308,8 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path, day_du:
         tt = json.loads(tt_tep.read_text(encoding="utf-8"))
     except Exception:
         tt = {}
+    nen, rieng = tt.setdefault("_nen", {}), tt.setdefault("_rieng", {})
+    chi_may = lambda k: any(i == k.split("/")[2] for ds in rieng.values() for i in ds) if k.count("/") >= 2 else False
     xa = goi("/rest/v1/kho_dong_bo", "GET", token=token, tham_so={"select": "khoa,du_lieu,cap_nhat"}) or []
     xa = {r["khoa"]: r for r in xa}
     sao = APP / "dong_bo_sao_luu" / time.strftime("%Y%m%d-%H%M%S")
@@ -286,6 +330,9 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path, day_du:
             if k.startswith("cookie/") and not _con_trong_ds(k):
                 tt.pop(k, None)
                 continue   # tài khoản không còn trong danh sách của tài khoản này: không đồng bộ cookie của nó
+            if k.startswith("cookie/") and chi_may(k):
+                tt.pop(k, None)
+                continue   # tài khoản chỉ giữ ở máy này: không đẩy cookie lên, không lấy cookie nơi khác đè vào
             rb = giai_ma(khoa, xa[k]["du_lieu"]) if k in xa and xa[k].get("du_lieu") else None
             cu = tt.get(k)
             if k.startswith("cookie/") and rb is None and cu is not None:
@@ -296,9 +343,15 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path, day_du:
             lb = m.doc()
             lh, rh = (_bam(lb) if lb is not None else None), (_bam(rb) if rb is not None else None)
             if lh == rh:
-                tt[k] = lh; continue
+                tt[k] = lh
+                if k in TEP_DS and lb is not None:
+                    nen[k], rieng[k] = [a["id"] for a in _lay_ds(json.loads(lb.decode("utf-8")))], []
+                continue
             ghi_may, ghi_xa = None, None
-            if lb is None:
+            if k in TEP_DS and lb is not None and rb is not None:
+                ghi_may, ghi_xa, nen[k], rieng[k] = gop_tai_khoan(lb, rb, cu, nen.get(k), rieng.get(k))
+                gop.append(k)
+            elif lb is None:
                 ghi_may = rb
             elif rb is None:
                 ghi_xa = lb
@@ -326,6 +379,9 @@ def chay(goi, token: str, uid: str, khoa: str, thu_muc_trang_thai: Path, day_du:
                     them_header={"Prefer": "resolution=merge-duplicates,return=minimal"})
                 day.append(k)
             tt[k] = _bam(ghi_may if ghi_may is not None else ghi_xa)
+            if k in TEP_DS and not (lb is not None and rb is not None):
+                nen[k] = [a["id"] for a in _lay_ds(json.loads((ghi_may or ghi_xa).decode("utf-8")))]
+                rieng[k] = []
         except PermissionError:
             ban.append(k)   # app/Chrome đang giữ (hồ sơ đang mở): lần sau sẽ đồng bộ
         except Exception as exc:

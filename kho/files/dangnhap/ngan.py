@@ -85,6 +85,214 @@ def _an_toan(ten: str) -> str:
     return ten
 
 
+def co_that(goc) -> dict:
+    """Dữ liệu người dùng THẬT trong một ngăn (hồ sơ trống app tự tạo thì không tính). Rỗng = không có gì đáng hỏi."""
+    goc, so = Path(goc), {}
+    d = _doc(goc / "muse_accounts.json", {})
+    n = len([a for a in (d.get("accounts") or []) if isinstance(a, dict) and a.get("id") != "legacy"]) if isinstance(d, dict) else 0
+    if n:
+        so["Muse"] = n
+    ten = {"chatgpt": "ChatGPT", "ai84": "AI84", "chrome": "Chrome riêng", "gensuite": "GenSuite"}
+    for x in _doc(goc / "chrome_tk.json", []) or []:
+        if isinstance(x, dict) and x.get("id"):
+            t = ten.get(str(x.get("dich_vu")), str(x.get("dich_vu") or "Chrome riêng"))
+            so[t] = so.get(t, 0) + 1
+    if (goc / "chrome_rieng" / "Default").is_dir():
+        so["ChatGPT (Chrome riêng)"] = 1
+    for t, muc in (("Phim trong Quy trình video", "quy_trinh"),):
+        try:
+            n = len([p for p in (goc / muc).iterdir() if p.is_dir()])
+        except OSError:
+            n = 0
+        if n:
+            so[t] = n
+    return so
+
+
+def ngan_chua_ro() -> list:
+    """Tên các ngăn "chưa rõ của ai" trên máy này, mới nhất trước."""
+    try:
+        ds = [p for p in kho().iterdir() if p.is_dir() and p.name.startswith("_chua_ro")]
+    except OSError:
+        return []
+    return [p.name for p in sorted(ds, key=lambda p: p.stat().st_mtime, reverse=True)]
+
+
+def _ten_chua_ro() -> str:
+    """Tên ngăn để cất dữ liệu chưa rõ chủ: không trộn vào ngăn chưa rõ đã có."""
+    return "_chua_ro" if not (kho() / "_chua_ro").exists() else "_chua_ro-" + time.strftime("%Y%m%d-%H%M%S")
+
+
+# ---- 16/12/2026: HỎI trước, không lặng lẽ cất dữ liệu (nhân sự mở app thấy trống, tưởng mất hết tài khoản)
+def tep_hoi():
+    return APP / "dangnhap" / "hoi_ngan.json"
+
+
+def _tep_da_hoi():
+    return APP / "dangnhap" / "da_hoi.json"
+
+
+def _da_hoi(ten, uid):
+    d = _doc(_tep_da_hoi(), []) or []
+    return [ten, uid] in d
+
+
+def _ghi_da_hoi(ten, uid):
+    d = _doc(_tep_da_hoi(), []) or []
+    if [ten, uid] not in d:
+        _ghi(_tep_da_hoi(), d + [[ten, uid]])
+
+
+def bo_hoi():
+    try:
+        tep_hoi().unlink()
+    except OSError:
+        pass
+
+
+def dang_hoi(uid: str, email: str = ""):
+    """Câu hỏi đang chờ tài khoản `uid` trả lời, hoặc None. Tự thấy ngăn chưa rõ có dữ liệu thật thì hỏi một lần."""
+    if ke_hoach():
+        return None
+    h = _doc(tep_hoi())
+    if isinstance(h, dict) and h.get("uid") == uid:
+        return h
+    if h:
+        bo_hoi()
+    c = chu()
+    if not c or c["uid"] != uid:
+        return None
+    for ten in ngan_chua_ro():
+        if _da_hoi(ten, uid):
+            continue
+        so = co_that(kho() / ten)
+        if so:
+            h = {"loai": "ngan", "ngan": ten, "uid": uid, "email": email, "so": so}
+            _ghi(tep_hoi(), h)
+            return h
+    return None
+
+
+def tra_loi(uid: str, cua_toi: bool) -> bool:
+    """Người dùng trả lời. Trả True nếu phải tắt app để chuyển ngăn."""
+    h = _doc(tep_hoi())
+    if not isinstance(h, dict) or h.get("uid") != uid:
+        return False
+    moi = {"uid": uid, "email": h.get("email", "")}
+    rieng = (kho() / uid).exists()
+    buoc = []
+    if h["loai"] == "ngan":
+        if cua_toi:
+            buoc = [{"gop": h["ngan"], "uu_tien": "ngan"}]
+        else:
+            _ghi_da_hoi(h["ngan"], uid)
+    elif cua_toi:
+        if rieng:
+            buoc = [{"gop": uid, "uu_tien": "may"}]
+        else:
+            _bo_trang_thai_dong_bo()
+            dat_chu(moi)
+    else:
+        ten = _ten_chua_ro()
+        buoc = [{"cat": ten}] + ([{"lay": uid}] if rieng else [])
+        _ghi_da_hoi(ten, uid)
+    if buoc:
+        _ghi(tep_ke_hoach(), {"buoc": buoc, "chu": moi, "luc": time.strftime("%Y-%m-%d %H:%M:%S")})
+    bo_hoi()
+    return bool(buoc)
+
+
+def _ra_thua(p, m):
+    """Dời sang _thua (không xoá)."""
+    t = kho() / "_thua" / time.strftime("%Y%m%d-%H%M%S") / m
+    while t.exists():
+        t = t.with_name(t.name + "_")
+    t.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(p, t)
+
+
+def _bo_trang_thai_dong_bo():
+    """Dữ liệu trên máy vừa đổi chủ / vừa gộp: lần đồng bộ sau phải GỘP, không được coi danh sách máy chủ là bản mới hơn."""
+    p = APP / "dangnhap" / "dongbo_trang_thai.json"
+    if p.exists():
+        _ra_thua(p, "dangnhap/dongbo_trang_thai.json")
+
+
+def _gop_json(d, p, m):
+    """Gộp tệp danh sách p (trong ngăn) vào d (đang dùng). False nếu không gộp được."""
+    import dongbo
+    a, b = _doc(d), _doc(p)
+    if a is None or b is None:
+        return False
+    if m == "chrome_tk.json" and isinstance(a, list) and isinstance(b, list):   # hai danh sách có thể trùng cổng Chrome
+        co = {x.get("cong") for x in a if isinstance(x, dict)}
+        ids = {x.get("id") for x in a if isinstance(x, dict)}
+        for x in b:
+            if isinstance(x, dict) and x.get("id") not in ids:
+                if x.get("cong") in co:
+                    c = 9340
+                    while c in co or c in {y.get("cong") for y in b if isinstance(y, dict)}:
+                        c += 1
+                    x["cong"] = c
+                co.add(x.get("cong"))
+    g = dongbo._gop(a, b)
+    if g is None:
+        return False
+    _ghi(d, g)
+    return True
+
+
+NHIEU_HO_SO = ("muse_profiles", "chrome_tk", "quy_trinh", "quy_trinh_da_xoa", "anh_dinh_kem", "vnc")
+
+
+def gop(ten: str, uu_tien: str = "may") -> int:
+    """Gộp ngăn `ten` vào dữ liệu đang dùng: danh sách thì cộng cả hai, hồ sơ chưa có thì thêm vào.
+    Hồ sơ đơn bị trùng: giữ bản của máy ("may") hoặc bản trong ngăn ("ngan"); bản kia dời sang _thua. Không xoá gì."""
+    goc = kho() / _an_toan(ten)
+    so = 0
+    _bo_trang_thai_dong_bo()
+    for m in MUC:
+        p, d = goc / m, APP / m
+        if not p.exists():
+            continue
+        so += 1
+        if m == "dangnhap/dongbo_trang_thai.json":
+            _ra_thua(p, "ngan/" + m)
+        elif not d.exists():
+            d.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(p, d)
+        elif p.is_file() and m.endswith(".json") and _gop_json(d, p, m):
+            _ra_thua(p, "ngan/" + m)
+        elif p.is_dir() and d.is_dir() and m in NHIEU_HO_SO:
+            for x in list(p.iterdir()):
+                y = d / x.name
+                if not y.exists():
+                    os.replace(x, y)
+                else:
+                    if x.is_file() and x.suffix == ".json":
+                        _gop_json(y, x, x.name)
+                    _ra_thua(x, "ngan/" + m + "/" + x.name)
+        elif uu_tien == "ngan":
+            _ra_thua(d, m)
+            os.replace(p, d)
+        else:
+            _ra_thua(p, "ngan/" + m)
+    _don_ngan(goc)
+    return so
+
+
+def _don_ngan(goc):
+    """Bỏ các thư mục rỗng còn lại của ngăn."""
+    try:
+        for x in sorted(goc.rglob("*"), reverse=True):
+            if x.is_dir() and not any(x.iterdir()):
+                x.rmdir()
+        if not any(goc.iterdir()):
+            goc.rmdir()
+    except OSError:
+        pass
+
+
 def cat(ten: str) -> int:
     """Cất mọi mục đang ở data/ vào ngăn `ten`. Trả số mục đã cất."""
     dich = kho() / _an_toan(ten)
@@ -119,14 +327,7 @@ def lay(ten: str) -> int:
             os.replace(d, t)
         os.replace(p, d)
         so += 1
-    try:
-        for x in sorted(goc.rglob("*"), reverse=True):
-            if x.is_dir() and not any(x.iterdir()):
-                x.rmdir()
-        if not any(goc.iterdir()):
-            goc.rmdir()
-    except OSError:
-        pass
+    _don_ngan(goc)
     return so
 
 
@@ -138,6 +339,8 @@ def thuc_hien(kh: dict) -> list:
             nk.append("cat %s: %d muc" % (b["cat"], cat(b["cat"])))
         elif "lay" in b:
             nk.append("lay %s: %d muc" % (b["lay"], lay(b["lay"])))
+        elif "gop" in b:
+            nk.append("gop %s: %d muc" % (b["gop"], gop(b["gop"], b.get("uu_tien") or "may")))
     if kh.get("tach_dau"):
         try:
             nk.append(tach_lan_dau(kh["tach_dau"]["uid"], kh["tach_dau"]["giu"]))
@@ -160,6 +363,7 @@ def sau_dang_nhap(uid: str, email: str, may_chu_trong) -> bool:
         return False
     rieng = (kho() / uid).exists()
     chua_ro = (kho() / "_chua_ro").exists()
+    bo_hoi()
     buoc = []
     if c:                                   # máy đang chứa dữ liệu của tài khoản khác: cất đi
         buoc.append({"cat": c["uid"]})
@@ -167,7 +371,11 @@ def sau_dang_nhap(uid: str, email: str, may_chu_trong) -> bool:
         if not rieng and not chua_ro and may_chu_trong():
             dat_chu(moi)                    # tài khoản mới tinh trên máy của chính mình: nhận luôn dữ liệu máy
             return False
-        buoc.append({"cat": "_chua_ro"})    # không phải của tài khoản này: cất riêng, không trộn
+        so = co_that(APP)
+        if so:                              # có tài khoản thật: hỏi người dùng có phải của họ không, chưa động vào gì
+            _ghi(tep_hoi(), {"loai": "may", "uid": uid, "email": email, "so": so})
+            return False
+        buoc.append({"cat": _ten_chua_ro()})    # chỉ là hồ sơ trống app tự tạo
     if rieng:
         buoc.append({"lay": uid})
     elif chua_ro and not c and not buoc and may_chu_trong():
@@ -199,6 +407,7 @@ def sau_dang_xuat(giu=None) -> bool:
     """Gọi khi đăng xuất. Trả True nếu phải tắt app để cất ngăn.
     giu = {"muse": [mã], "chrome": [mã]} danh sách trên máy chủ của tài khoản (để tách đồ của máy bị trộn vào)."""
     c = chu()
+    bo_hoi()
     if not c:
         return False
     cu = ke_hoach()

@@ -175,14 +175,98 @@ def bao_ban_moi(ban: str):
         print(loi)
 
 
+def con_tien_trinh_app() -> bool:
+    """Còn tiến trình YoutubeSuiteAI.exe của ĐÚNG thư mục app này không. Cổng 8772 tắt trước, tiến trình còn sống
+    thêm tới 15 giây và vẫn giữ file .exe (16/12/2026: thay file lúc đó là hỏng, máy kẹt mãi ở bản cũ)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        ps = ctypes.WinDLL("psapi")
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                 ctypes.POINTER(wintypes.DWORD)]
+        ds, can = (wintypes.DWORD * 8192)(), wintypes.DWORD()
+        ps.EnumProcesses(ds, ctypes.sizeof(ds), ctypes.byref(can))
+        exe = os.path.normcase(str(APP / "YoutubeSuiteAI.exe"))
+        for pid in ds[:can.value // ctypes.sizeof(wintypes.DWORD)]:
+            h = k.OpenProcess(0x1000, False, pid)
+            if not h:
+                continue
+            b, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+            co = k.QueryFullProcessImageNameW(h, 0, b, ctypes.byref(n))
+            k.CloseHandle(h)
+            if co and os.path.normcase(b.value) == exe:
+                return True
+    except Exception as e:
+        print("Không xem được tiến trình:", e)
+    return False
+
+
 def cho_app_tat(toi_da=90):
-    """App tự đóng để cập nhật (gọi với --cho-app-tat): chờ app tắt hẳn rồi mới thay file."""
+    """App tự đóng để cập nhật (gọi với --cho-app-tat): chờ app tắt HẲN (cả tiến trình) rồi mới thay file."""
     print("Đang chờ app đóng để cập nhật…")
     for _ in range(toi_da):
-        if not app_dang_chay():
-            time.sleep(3)   # cho app nhả hết file
+        if not app_dang_chay() and not con_tien_trinh_app():
+            time.sleep(1)
             return
         time.sleep(1)
+
+
+def thay_tep(tam: Path, dich: Path):
+    """Đặt file mới vào chỗ. File cũ đang bị giữ: thử lại, vẫn kẹt thì đổi tên file cũ sang bên (Windows cho đổi tên
+    cả .exe đang chạy) rồi đặt file mới; file cũ dọn ở lần mở sau."""
+    for lan in range(4):
+        try:
+            os.replace(tam, dich)
+            return
+        except PermissionError:
+            time.sleep(0.7)
+    cu = dich.with_name(dich.name + ".cu-%d" % int(time.time()))
+    os.rename(dich, cu)
+    try:
+        os.replace(tam, dich)
+    except OSError:
+        os.rename(cu, dich)   # không đặt được file mới: trả file cũ về chỗ, app vẫn mở được
+        raise
+    with open(APP / ".can_don.txt", "a", encoding="utf-8") as f:
+        f.write(str(cu) + chr(10))
+
+
+def don_tep_cu():
+    ds = APP / ".can_don.txt"
+    if not ds.exists():
+        return
+    con = []
+    for t in ds.read_text(encoding="utf-8").splitlines():
+        if ".cu-" not in os.path.basename(t):
+            continue
+        try:
+            os.remove(t)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            con.append(t)
+    if con:
+        ds.write_text(chr(10).join(con) + chr(10), encoding="utf-8")
+    else:
+        ds.unlink(missing_ok=True)
+
+
+def tai_chac(lay_ve, ma: str) -> bytes:
+    """Tải một file, kiểm mã; mạng chập chờn thì thử lại 3 lần."""
+    for lan in range(3):
+        try:
+            b = lay_ve()
+            if hashlib.sha256(b).hexdigest() == ma:
+                return b
+            loi = ValueError("sai mã kiểm tra")
+        except Exception as e:
+            loi = e
+        time.sleep(2 * (lan + 1))
+    raise loi
 
 
 def bo_dau_internet():
@@ -254,20 +338,24 @@ def cap_nhat():
     if can_tai:
         bao_dang_tai(len(can_tai), tong / 1e6)
     loi = []
-    for i, rel in enumerate(can_tai, 1):
-        if rel.split("/")[0] == "data":
-            continue
-        try:
+    can_tai = [r for r in can_tai if r.split("/")[0] != "data"]
+    # 16/12/2026: tải ĐỦ hết rồi mới thay, không để máy chạy nửa bản cũ nửa bản mới
+    try:
+        for rel in can_tai:
             url = mf["files"][rel].get("url")
-            du_lieu = lay(url, "") if url else lay(nguon, "files/" + rel)
-            if hashlib.sha256(du_lieu).hexdigest() != mf["files"][rel]["sha256"]:
-                raise ValueError("sai mã kiểm tra")
+            du_lieu = tai_chac(lambda: lay(url, "") if url else lay(nguon, "files/" + rel), mf["files"][rel]["sha256"])
             tam = TAM / rel
             tam.parent.mkdir(parents=True, exist_ok=True)
             tam.write_bytes(du_lieu)
+    except Exception as e:
+        print(f"LỖI tải {rel}: {e} — giữ nguyên bản đang có, lần mở sau tải lại.")
+        shutil.rmtree(TAM, ignore_errors=True)
+        return
+    for i, rel in enumerate(can_tai, 1):
+        try:
             dich = APP / rel
             dich.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(tam, dich)
+            thay_tep(TAM / rel, dich)
             print(f"  [{i}/{len(can_tai)}] {rel}")
         except Exception as e:
             loi.append(rel)
@@ -309,6 +397,7 @@ if __name__ == "__main__":
     chuan_bi_cua_so()
     try:
         bo_dau_internet()
+        don_tep_cu()
     except Exception:
         pass
     try:
